@@ -2055,7 +2055,7 @@ function renderInspector() {
     const a = d.arrows[it.i], rooms = wingRooms(true), ed = fn => { snapshot(); fn(editable(R.id).arrows[it.i]); roomChanged(true); renderInspector(); };
     const gs = el("select", {}, rooms.map(z => el("option", { value: z.id, text: z.name })).concat([el("option", { value: "", text: "None (use the words and color below)" })]));
     gs.value = a.room || ""; gs.addEventListener("change", () => ed(q => { q.room = gs.value; }));
-    const ds = el("select", {}, [["left", "Pointing left"], ["right", "Pointing right"]].map(([v, l]) => el("option", { value: v, text: l }))); ds.value = a.dir === "left" ? "left" : "right";
+    const ds = el("select", {}, [["left", "Pointing left"], ["right", "Pointing right"], ["none", "No arrow: a wing's own sign, inside it"]].map(([v, l]) => el("option", { value: v, text: l }))); ds.value = a.dir === "left" || a.dir === "none" ? a.dir : "right";
     ds.addEventListener("change", () => ed(q => { q.dir = ds.value; }));
     const wd = el("input", { type: "number", min: 2, max: 8, value: a.w || 4 }); wd.addEventListener("change", () => ed(q => { q.w = Math.max(2, Math.min(8, +wd.value || 4)); }));
     box.appendChild(el("div", { class: "rrow" }, [field("Room it points to", gs, "Its color is the room's theme color (Rooms, Layout); its words are the room's name unless you set them below. What it says when you look at it is in Words, Signs."), field("Direction", ds), field("Length (tiles)", wd)]));

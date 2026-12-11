@@ -2963,6 +2963,7 @@ const TEXT = {
   "dir.middle":        { g: "Signs", l: "The lobby directory: the room in the middle ({place}: its name, like the café)", v: [["Straight up the hall: {place}, in the middle of the museum."]] },
   "dir.room":          { g: "Signs", l: "The lobby directory: one page for each other room ({place}: its name, {PLACE}: in capitals, {dir}: north, southeast..., {middle}: the room in the middle)", v: [["{PLACE}: {dir} of the {middle}."]] },
   "dir.storage":       { g: "Signs", l: "The lobby directory: the last page, about B1", v: [["B1 STORAGE: down the stairs, right here in the lobby. Staff only, mostly."]] },
+  "hall.wingSign":     { g: "Signs", l: "Looking at a wing's own sign, on its back wall ({place}: the wing, {PLACE}: in capitals)", by: "claude", v: [["{PLACE}"]] },
   "hall.arrow":        { g: "Signs", l: "Looking at an arrow sign in a hallway ({place}: the room it points to, {PLACE}: in capitals, {arrow}: the arrow)", v: [["{PLACE} {arrow}", "This way to {place}."]] },
   "hall.posterNum":    { g: "Screening nook", l: "Looking at a hallway poster that's turned into a number (once every exhibit is read; only a photo shows it)", by: "claude", v: [["There's something big printed on this poster. A number?", "It's too dark to tell. A flash might help."]] },
   "hall.poster":       { g: "Screening nook", l: "Looking at a movie poster in the dark theater hallway (picks one at random)", v: [["There's a poster here. It's dark to see what it is."]] },
@@ -3448,7 +3449,7 @@ const LAB_DAY = 60 * 60; // a day for the Polish Lab's plants: one minute (Joe 1
 const LAB_STAGES = ["plant_thirsty", "plant", "plant_full", "plant_flower"]; // tired, normal, full, flowering
 const BIN_MAX = 6, BIN_PIECE = 60 * 40, BIN_PIECE_MUSEUM = 60 * 60 * 3; // the lab's can: at most five pieces, one every forty seconds (Joe 10/21: never too much)
 const MESS_MAX = 8; // at most this many specks in a room (and half as many spills)
-const ROPE_SPOTS = { north: [30, 12], strategy: [40, 17] }; // (Joe 10/21) Volume III's rope stand stays where it was; Volume IV's one tile left, in the hall against the wall
+const ROPE_SPOTS = { puzzle: [17, 17], strategy: [40, 17] }; // (Joe 10/21) in the wall beside their way in from the North Hall (12/11: not the new doors up to Volumes III and IV)
 const APPROACH_EVERY = 60 * 60 * 2; // Phase 5: a visitor comes over about every two minutes you're clocked in (one at a time)
 const WET_DRY = 60 * 6; // frames for a mopped floor to dry (six seconds)
 const SHINE_DULL_MUSEUM = 60 * 60 * 40; // in the museum: forty minutes from polished to as dull as it gets
@@ -6679,10 +6680,10 @@ class Game {
       if (from) out.push([x, y, from[0] ? "v" : "h"]); }
     return (C[z.id] = out);
   }
-  zoneDress() { // each closable room's rope stand (Joe 10/21): standing in the wall right beside its first way in, so it blends in; Volume III and IV where Joe put them
+  zoneDress() { // each closable room's rope stand (Joe 10/21): standing in the wall right beside its first way in, so it blends in; Volumes II and V where Joe put them
     const M = this.rooms && this.rooms.museum; if (!M) return;
     for (const z of this.closableZones()) { if (M.props.some(q => q.zoneRope === z.id)) continue; let at = null;
-      const fix = ROPE_SPOTS[z.id]; if (fix && M.solid[fix[1]] && M.solid[fix[1]][fix[0]] === false && !M.events[fix.join(",")]) at = fix;
+      const fix = ROPE_SPOTS[z.id]; if (fix && M.solid[fix[1]] && M.solid[fix[1]][fix[0]] !== undefined && !M.events[fix.join(",")] && !M.props.some(q => q.x === fix[0] && q.y === fix[1])) at = fix;
       if (!at) for (const [x, y] of this.zoneDoors(z)) { if (at) break; const from = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => { const q = this.zoneAt(M, x + dx, y + dy); return q && q !== z && !M.solid[y + dy][x + dx]; }); if (!from) continue;
         const [dx, dy] = from, ox = x + dx, oy = y + dy; // the gap in the wall; the wall's on either side of it
         for (const k of [-1, 1]) { const wx = ox + (dx ? 0 : k), wy = oy + (dy ? 0 : k); if (M.solid[wy] && M.solid[wy][wx] && !M.events[wx + "," + wy] && !M.props.some(q => q.x === wx && q.y === wy) && !(M.wallArt || []).some(w => wx >= w.x && wx < w.x + SLOT[w.key].w / T && (wy === (w.y || 1) || wy === (w.y || 1) + 1))) { at = [wx, wy]; break; } } }
@@ -7534,7 +7535,12 @@ class Game {
   }
   /* {room:upper} in any text: that room's or hallway's name right now (a museum room or hallway by its id, or a room like
      "lobby"), so renaming a room renames it everywhere it's mentioned. */
-  roomNames(str) { return String(str).replace(/\{(room|ROOM):([\w-]+)\}/g, (m, k, id) => { const n = this.roomName(id); return n ? (k === "ROOM" ? n.toUpperCase() : n) : m; }); } // {ROOM:id}: in capitals
+  roomNames(str) { return String(str).replace(/\{(room|ROOM):([\w-]+)\}/g, (m, k, id) => { const n = this.roomName(id); return n ? (k === "ROOM" ? n.toUpperCase() : n) : m; }).replace(/\{aired:([\w-]+)\}/g, (m, id) => this.airedIn(id)); } // {ROOM:id}: in capitals; {aired:id}: when a wing's episodes aired
+  airedIn(id) { // (Joe 12/11) a wing's episodes, when they aired: "from March to May 2026", "in May 2026" ("coming soon" while it's empty), worked out as pieces move along
+    const ds = assignCases(this.pack.pieces).slots.filter(s => s.wing === id && s.p && s.p.aired && !(s.p.unveil && s.p.unveil > todayISO())).map(s => s.p.aired).sort(); if (!ds.length) return "coming soon";
+    const mo = d => { const [y, m] = d.split("-"); return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][+m - 1] + " " + y; };
+    const a = mo(ds[0]), b = mo(ds[ds.length - 1]); return a === b ? "in " + a : "from " + (a.split(" ")[1] === b.split(" ")[1] ? a.split(" ")[0] : a) + " to " + b;
+  }
   roomName(id) {
     for (const rid in ROOMS) { const lay = layoutOf(ROOMS[rid]), z = lay && lay.zones.find(q => q.id === id); if (z) return z.name; }
     return ROOMS[id] ? ROOMS[id].name.replace(/\s+/g, " ") : "";
@@ -9825,7 +9831,7 @@ class Game {
     else if (e.joe) this.joeGlitch();
     else if (e.poster) { const [dx, dy] = DIRS[this.player.dir], fx = this.player.x + dx, fy = this.player.y + dy, po = (this.room.posters || []).find(q => q.x === fx && (q.y === fy || q.y + 1 === fy));
       this.say(this.tx(po && this.room.id === "screening" && this.postersOn() && this.posterDigits()[po.x + "," + po.y] ? "hall.posterNum" : "hall.poster", null, true)); }
-    else if (e.arrow) { const a = this.arrowInfo(e.arrow); this.say(this.tx("hall.arrow", { place: a.label, PLACE: a.label.toUpperCase(), arrow: { left: "\u2190", right: "\u2192", up: "\u2191", down: "\u2193" }[e.arrow.dir] || "" })); }
+    else if (e.arrow) { const a = this.arrowInfo(e.arrow); this.say(this.tx(e.arrow.dir === "none" ? "hall.wingSign" : "hall.arrow", { place: a.label, PLACE: a.label.toUpperCase(), arrow: { left: "\u2190", right: "\u2192", up: "\u2191", down: "\u2193" }[e.arrow.dir] || "" })); }
     else if (e.say) { const pages = typeof e.say === "string" ? this.tx(e.say, null, true) : e.say; this.say(pages, this.coinFind(e)); } // a Words key, or the lines themselves
   }
   /* Joe 10/15: now and then, looking at something turns up a token (three a day at most, each spot once). Returns what to
@@ -9844,13 +9850,14 @@ class Game {
     const vol = !a.label && z && this.arrowsOn() && (z.name.match(/^Volume ([IVXLCDM]+)$/) || [])[1], d = vol && this.officeCode()[unroman(vol) - 1]; // Behind the Scenes: the digit in this wing's place
     return { label: a.label || (d && d !== "0" ? "Volume " + roman(+d) : z ? z.name : "This way"), color: /^#[0-9a-f]{6}$/i.test(a.color || "") ? a.color : themeOf(z) || "#c8a070" };
   }
-  /* A big arrow painted across the wall (both wall rows, w tiles long) with the room's name on it, in the room's color. */
+  /* A big arrow painted across the wall (both wall rows, w tiles long) with the room's name on it, in the room's color. With
+     dir "none" (Joe 12/11), a plain sign instead: a wing's own name on its back wall. */
   arrowArt(a) {
-    const info = this.arrowInfo(a), w = Math.max(2, Math.min(8, a.w || 4)) * T, dir = a.dir === "left" ? "left" : "right", key = [w, dir, info.label, info.color].join("|");
+    const info = this.arrowInfo(a), w = Math.max(2, Math.min(8, a.w || 4)) * T, dir = a.dir === "left" ? "left" : a.dir === "none" ? "none" : "right", key = [w, dir, info.label, info.color].join("|");
     const cache = this.arrowCache || (this.arrowCache = new Map()); if (cache.has(key)) return cache.get(key);
     const c = document.createElement("canvas"); c.width = w; c.height = 2 * T; const x = c.getContext("2d");
     const [r0, g0, b0] = hexRgb(info.color), shade = k => "rgb(" + [r0, g0, b0].map(v => Math.round(k < 1 ? v * k : v + (255 - v) * (k - 1))).join(",") + ")";
-    const head = Math.min(16, w / 3), inside = (px, py) => { const hx = w - 2 - px; if (hx < 0) return false; if (hx <= head) return Math.abs(py - 15.5) <= 13 * hx / head; return px >= 2 && py >= 9 && py <= 22; };
+    const head = Math.min(16, w / 3), inside = (px, py) => { if (dir === "none") return px >= 2 && px <= w - 3 && py >= 8 && py <= 23 && !((px === 2 || px === w - 3) && (py === 8 || py === 23)); const hx = w - 2 - px; if (hx < 0) return false; if (hx <= head) return Math.abs(py - 15.5) <= 13 * hx / head; return px >= 2 && py >= 9 && py <= 22; };
     for (let py = 0; py < 2 * T; py++) for (let px = 0; px < w; px++) {
       const qx = dir === "left" ? w - 1 - px : px; if (!inside(qx, py)) continue;
       const edge = !inside(qx - 1, py) || !inside(qx + 1, py) || !inside(qx, py - 1) || !inside(qx, py + 1);
@@ -9858,7 +9865,7 @@ class Game {
     }
     // The name, in a little pixel font, centered on the arrow's shaft.
     const txt = info.label.toUpperCase().replace(/[^A-Z0-9 ]/g, ""), shaft = w - head - 8, sc = 1 /* every arrow's name the same size */, tw = txt.length * 4 * sc - sc;
-    let tx = Math.round((dir === "left" ? head + 4 + (shaft - tw) / 2 : 4 + (shaft - tw) / 2)), ty = Math.round(15.5 - 2.5 * sc);
+    let tx = Math.round(dir === "none" ? (w - tw) / 2 : dir === "left" ? head + 4 + (shaft - tw) / 2 : 4 + (shaft - tw) / 2), ty = Math.round(15.5 - 2.5 * sc);
     x.fillStyle = "#fff8ec";
     for (const ch of txt) { const gl = PIXEL_FONT[ch] || []; gl.forEach((row, yy) => [...row].forEach((v, xx) => { if (v === "1") x.fillRect(tx + xx * sc, ty + yy * sc, sc, sc); })); tx += 4 * sc; }
     cache.set(key, c); return c;
