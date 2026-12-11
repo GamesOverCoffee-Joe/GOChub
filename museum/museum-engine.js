@@ -2006,40 +2006,33 @@ function normalizeRelations(list) {
     return { id, name: str(m && m.name, 40) || "Relationship " + (i + 1), about: str(m && m.about, 200), ask: lines(m && m.ask), miss: lines(m && m.miss) };
   });
 }
-/* Genres: one per museum room that shows episodes. A piece is exhibited in the room for its genre (picked in the Pieces tab). */
-const SAMPLE_GENRES = [
-  { id: "dark", name: "The Shape in the Dark", short: "Dark", color: "#8a7ab8" },
-  { id: "mastery", name: "The Long Road to Mastery", short: "Mastery", color: "#e0817a" },
-  { id: "whispers", name: "Whispers of a Larger World", short: "Whispers", color: "#4caf9a" },
-  { id: "experiment", name: "Mad Scientist", short: "Mad Scientist", color: "#6a8ad8" },
-  { id: "stories", name: "Stories", short: "Stories", color: "#c878b0" },
-];
-function normalizeGenres(list) {
-  if (!Array.isArray(list)) list = JSON.parse(JSON.stringify(SAMPLE_GENRES));
-  const seen = new Set();
-  return list.filter(g => g && typeof g === "object").slice(0, 12).map((g, i) => {
-    let id = str(g.id, 30).toLowerCase().replace(/[^a-z0-9_-]/g, "") || "genre-" + i; while (seen.has(id)) id += "2"; seen.add(id);
-    return { id, name: str(g.name, 40) || "Category", short: str(g.short, 16), color: isHex(g.color) ? g.color : "#a08868" };
-  });
-}
-/* Which room a piece belongs in: picked by hand in the Pieces tab ("" for rooms with no genre). */
-function genreOf(p, genres) {
-  if (p.genre && genres.some(g => g.id === p.genre)) return p.genre;
-  return "";
+/* (Joe 12/11) No more categories. A wing is a room ticked "wing" in the Rooms tab, in its own theme color; an arrow points at a
+   room; a trading card takes its wing's color. An older pack: each room with a category becomes a wing in that category's
+   color, and an arrow to a category points at its room. */
+const OLD_GENRE_COLORS = { dark: "#8a7ab8", mastery: "#e0817a", whispers: "#4caf9a", experiment: "#6a8ad8", stories: "#c878b0" };
+function dropGenres(p) {
+  const gs = Array.isArray(p.settings && p.settings.genres) ? p.settings.genres : [], col = id => { const g = gs.find(g => g && g.id === id), c = g ? g.color : OLD_GENRE_COLORS[id]; return isHex(c) ? c : ""; };
+  for (const id in (p.rooms && typeof p.rooms === "object" ? p.rooms : {})) {
+    const R = p.rooms[id], L = R && R.layout; if (!L || !Array.isArray(L.rooms)) continue; const byG = {};
+    L.rooms.forEach(r => { if (!r || r.genre === undefined) return; if (r.genre) { byG[r.genre] = byG[r.genre] || r.id; r.wing = true; if (!r.color) r.color = col(r.genre); } delete r.genre; });
+    (Array.isArray(R.arrows) ? R.arrows : []).forEach(a => { if (!a || a.genre === undefined) return; if (!a.room && byG[a.genre]) a.room = byG[a.genre]; delete a.genre; });
+  }
+  if (p.settings) delete p.settings.genres;
 }
 /* Episodes in cases, by air date (Joe 10/15): the wings are a timeline. The cases are taken wing by wing in the wings' timeline
    order (each wing's "order", then the layout's order), case by case; the episodes go in oldest first. Undated ones count
    as the oldest, in the Pieces order. More episodes than cases: the oldest go to the archive on Someone's PC, so the newest
    always has a case. Returns the piece in each case, room by room, and each case (slots) with its wing. */
 function piecesByAir(pieces) { return pieces.map((p, i) => [p, i]).sort((a, b) => (a[0].aired || "").localeCompare(b[0].aired || "") || a[1] - b[1]).map(x => x[0]); }
-function assignCases(pieces, genres) {
+function assignCases(pieces) {
   const slots = [];
   for (const id in ROOMS) {
     const def = ROOMS[id], lay = layoutOf(def);
     (def.cases || []).forEach(([x, y], i) => {
       const z = lay && lay.zoneAt[y] ? lay.zoneAt[y][x] : -1, zone = z >= 0 ? lay.zones[z] : null;
       const rank = zone && zone.rect ? (zone.rect.order || 50) * 100 + z : 99999; // (rooms come first among the zones, in the layout's order)
-      slots.push({ room: id, i, genre: zone && zone.rect && zone.rect.genre || "", wing: zone && zone.rect ? zone.rect.id : "", where: zone ? zone.name : def.name, rank, p: null });
+      const wing = zone && zone.rect && zone.rect.wing ? zone : null; // (the wing's color: its trading cards')
+      slots.push({ room: id, i, wing: wing ? wing.id : "", color: wing ? themeOf(wing) : "", where: zone ? zone.name : def.name, rank, p: null });
     });
   }
   const order = slots.slice().sort((a, b) => a.rank - b.rank || (a.room === b.room ? a.i - b.i : 0));
@@ -2066,7 +2059,7 @@ function normalizePiece(p, i) {
     episodeTitle: str(p.episodeTitle, 140), cardBlurb: str(p.cardBlurb, 140), noCard: !!p.noCard, cardsFrom: p.cardsFrom === undefined ? "on" : p.cardsFrom === "on" || /^\d{4}-\d{2}-\d{2}$/.test(p.cardsFrom || "") ? p.cardsFrom : "", // its trading card: the episode's title (Cards tab fetches it), a blurb (else the hint), or no card at all
     answers: Array.isArray(p.answers) ? [0, 1, 2].map(i => { const x = p.answers[i]; return str(x && typeof x === "object" ? x.a : x, 6000); }) : ["", "", ""], // the developer's answers to the three questions (ANSWER_QS), for the answer cards (Joe 10/13)
     quiz: normQuiz(p.quiz), // its quiz pool (Joe 10/20): { q, right, wrong: [three], from: the developer quote shown after you answer }
-    hint: str(p.hint, 160), pick: !!p.pick, rel: str(p.rel, 30), genre: str(p.genre, 30), blend: str(p.blend, 30), // blend: a second category it also belongs to
+    hint: str(p.hint, 160), pick: !!p.pick, rel: str(p.rel, 30),
     colors: colors.length >= 2 ? colors : ["#f0ecf8", "#a898d0", "#584a88", "#1a1430"],
     style: STYLES.includes(p.style) ? p.style : STYLES[strSeed(str(p.title, 80) || String(i)) % STYLES.length],
   };
@@ -2099,6 +2092,7 @@ function normalizePack(p) {
   const lighting = {}, lin = (p.settings && p.settings.lighting) || {};
   // A whole pack sets the rooms; a partial one (the curator reading just a shop or settings) leaves them alone. Resetting
   // them there put the built-in rooms back under the preview, and they showed up on its next rebuild (changing the day).
+  dropGenres(p); // (older packs' categories: their rooms become wings)
   if (p.rooms || p.format || Array.isArray(p.pieces)) applyRooms(p.rooms);
   // (Extra pieces beyond the cases and wall spots go to the archive on Someone's PC.)
   for (const id in ROOMS) {
@@ -2169,9 +2163,6 @@ function normalizePack(p) {
   // The café line (living museum, Step 4): seconds to serve one order with the barista prepped or not, and the longest line.
   const lnin = (p.settings && p.settings.line) || {}, line = { fast: Math.max(1, Math.min(30, Math.round(lnin.fast === undefined ? 3 : +lnin.fast || 3))), slow: Math.max(1, Math.min(60, Math.round(lnin.slow === undefined ? 9 : +lnin.slow || 9))), max: Math.max(2, Math.min(20, Math.round(lnin.max === undefined ? 10 : +lnin.max || 10))) };
   const vin = (p.settings && p.settings.visit) || {}, visit = { minutes: Math.max(4, Math.min(60, Math.round(vin.minutes === undefined ? 12 : +vin.minutes || 12))), repeat: !!vin.repeat };
-  // Genres: the museum's rooms (Action, Puzzle...). A piece's genre is set by hand.
-  const genres = normalizeGenres(p.settings && p.settings.genres), gids = new Set(genres.map(g => g.id));
-  pieces.forEach(pc => { if (!gids.has(pc.genre)) pc.genre = ""; if (!gids.has(pc.blend) || pc.blend === pc.genre) pc.blend = ""; });
   const friday = (Array.isArray(p.settings && p.settings.friday) ? p.settings.friday : []).map(e => ({ title: str(e && e.title, 80) || "Games Over Coffee", url: safeUrl(e && e.url) })).filter(e => e.url).slice(0, 200); // Friday features: episodes for the screening nook
   const ofin = (p.settings && p.settings.office) || {};
   const office = { lock: officeLock(officeUnlock(ofin.lock) || String(ofin.code || "").replace(/\D/g, "").slice(0, 8) || "41917"), // the keypad code, scrambled (never plain in the pack)
@@ -2182,7 +2173,7 @@ function normalizePack(p) {
   // card in a pack is rare, and how often (percent of Saturdays) Bluu has a rare. on: false hides cards from the shop.
   const cdin = (p.settings && p.settings.cards) || {}, cn = (v, d, hi) => Math.max(0, Math.min(hi, Math.round(v === undefined ? d : +v || 0)));
   const cards = { on: cdin.on !== false, single: cn(cdin.single, 10, 999), pack: cn(cdin.pack, 25, 999), rare: cn(cdin.rare, 20, 999), bluuCommon: cn(cdin.bluuCommon, 3, 999), packRare: cn(cdin.packRare, 2, 100), bluuRare: cn(cdin.bluuRare, 15, 100) };
-  return { format: PACK_FORMAT, version: 1, assets, pieces, guestbook, rooms, settings: { lighting, staff, shop, text, talk, achievements, online, relations, curious, life, visit, litter, line, genres, office, friday, cards, news: normalizeNews(p.settings && p.settings.news), rewards: normalizeRewards(p.settings && p.settings.rewards), quizzes: { perRound: Math.max(1, Math.min(10, Math.round(+(p.settings && p.settings.quizzes && p.settings.quizzes.perRound) || 3))) }, tutorialRev: Math.max(1, Math.min(9999, Math.round(+(p.settings && p.settings.tutorialRev) || 1))) }, samples: !Array.isArray(p.pieces) };
+  return { format: PACK_FORMAT, version: 1, assets, pieces, guestbook, rooms, settings: { lighting, staff, shop, text, talk, achievements, online, relations, curious, life, visit, litter, line, office, friday, cards, news: normalizeNews(p.settings && p.settings.news), rewards: normalizeRewards(p.settings && p.settings.rewards), quizzes: { perRound: Math.max(1, Math.min(10, Math.round(+(p.settings && p.settings.quizzes && p.settings.quizzes.perRound) || 3))) }, tutorialRev: Math.max(1, Math.min(9999, Math.round(+(p.settings && p.settings.tutorialRev) || 1))) }, samples: !Array.isArray(p.pieces) };
 }
 /* The curator's "Skip to tomorrow" moves every daily system forward together. */
 let DAY_SHIFT = 0;
@@ -3513,7 +3504,7 @@ function normalizeNews(n) { n = n && typeof n === "object" ? n : {}; return { da
 /* The wings are named by their place in the timeline (Joe 10/15): Volume I holds the oldest episodes, then Volume II, and so on. */
 function roman(n) { let s = ""; for (const [v, r] of [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]) while (n >= v) { s += r; n -= v; } return s; }
 function unroman(s) { const v = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 }; let n = 0; [...s].forEach((c, i) => { n += v[c] < (v[s[i + 1]] || 0) ? -v[c] : v[c]; }); return n; }
-function volumeNames(rooms) { rooms.map((r, i) => [r, (r.order || 50) * 100 + i]).filter(x => x[0].genre).sort((a, b) => a[1] - b[1]).forEach((x, k) => { x[0].name = "Volume " + roman(k + 1); }); return rooms; }
+function volumeNames(rooms) { rooms.map((r, i) => [r, (r.order || 50) * 100 + i]).filter(x => x[0].wing).sort((a, b) => a[1] - b[1]).forEach((x, k) => { x[0].name = "Volume " + roman(k + 1); }); return rooms; }
 function normalizeLayout(L) {
   L = L && typeof L === "object" ? L : {};
   const n = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d), zoneIds = new Set(), spotIds = new Set();
@@ -3522,7 +3513,7 @@ function normalizeLayout(L) {
   const art = a => (a && typeof a === "object" ? Object.fromEntries(Object.entries(a).filter(([k, v]) => ["top", "upper", "lower", "floor"].includes(k) && SLOT[v])) : {});
   const out = { hallArt: art(L.hallArt), rooms: [], halls: [], doors: [], stairs: [] };
   (Array.isArray(L.rooms) ? L.rooms : []).slice(0, 40).forEach((r, i) => { if (!r) return;
-    out.rooms.push({ id: id(r.id, "room" + i), name: str(r.name, 40) || "Room", x: n(r.x, 1, LAYOUT_MAX_W - 4, 2), y: n(r.y, 3, LAYOUT_MAX_H - 4, 3), w: n(r.w, 2, 60, 8), h: n(r.h, 2, 60, 6), art: art(r.art), light: r.light !== false, genre: str(r.genre, 30), color: hexOr(r.color), tint: { floor: hexOr(r.tint && r.tint.floor), wall: hexOr(r.tint && r.tint.wall) }, wallpaper: SLOT[r.wallpaper] && SLOT[r.wallpaper].group === "Wallpaper" ? r.wallpaper : "", order: n(r.order, 0, 99, 0),
+    out.rooms.push({ id: id(r.id, "room" + i), name: str(r.name, 40) || "Room", x: n(r.x, 1, LAYOUT_MAX_W - 4, 2), y: n(r.y, 3, LAYOUT_MAX_H - 4, 3), w: n(r.w, 2, 60, 8), h: n(r.h, 2, 60, 6), art: art(r.art), light: r.light !== false, wing: !!r.wing, color: hexOr(r.color), tint: { floor: hexOr(r.tint && r.tint.floor), wall: hexOr(r.tint && r.tint.wall) }, wallpaper: SLOT[r.wallpaper] && SLOT[r.wallpaper].group === "Wallpaper" ? r.wallpaper : "", order: n(r.order, 0, 99, 0),
       edits: (Array.isArray(r.edits) ? r.edits : []).slice(0, 400).filter(e => Array.isArray(e) && (e[2] === "." || e[2] === "#")).map(e => [n(e[0], -30, 90, 0), n(e[1], -30, 90, 0), e[2]]) }); });
   volumeNames(out.rooms);
   (Array.isArray(L.halls) ? L.halls : []).slice(0, 60).forEach((h, i) => { if (!h) return;
@@ -3777,21 +3768,17 @@ function runnerTiles(def) {
   });
   return out;
 }
-/* A room's theme color: its own, else its genre's. */
-function themeOf(zone, genres) {
-  const r = zone && zone.rect; if (!r) return "";
-  if (r.color) return r.color;
-  const g = (genres || []).find(g => g.id === r.genre); return g ? hexOr(g.color) : "";
-}
+/* A room's theme color. */
+function themeOf(zone) { const r = zone && zone.rect; return r ? hexOr(r.color) : ""; }
 function mixHex(a, b, t) { const A = hexRgb(a), B = hexRgb(b); return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join(""); }
 /* The tint for a floor or wall tile, or "" for none. */
-function tintAt(def, lay, z, part, x, y, genres) {
+function tintAt(def, lay, z, part, x, y) {
   if (!lay) return hexOr(def.tint && def.tint[part]);
   const zone = z >= 0 ? lay.zones[z] : null; if (!zone) return "";
   if (zone.kind === "room") return hexOr(zone.rect.tint && zone.rect.tint[part]);
   if (part !== "wall") return "";
   const h = zone.hall, wl = h.walls || { mode: "auto" }; if (wl.mode === "plain") return "";
-  const ends = hallEndColors(lay, h, genres), from = wl.mode === "custom" && wl.from ? wl.from : ends[0], to = wl.mode === "custom" && wl.to ? wl.to : ends[1];
+  const ends = hallEndColors(lay, h), from = wl.mode === "custom" && wl.from ? wl.from : ends[0], to = wl.mode === "custom" && wl.to ? wl.to : ends[1];
   // Muted a little toward warm gray, so arrows and lights in the room's full color stand out against it.
   const soften = c => mixHex(c, "#5a4c44", 0.4);
   if (!from && !to) return ""; if (!from || !to || from === to) return soften(from || to);
@@ -3807,15 +3794,15 @@ function tintAt(def, lay, z, part, x, y, genres) {
   return soften(mixHex(from, to, t));
 }
 /* The theme colors at each end of a hallway: the room it ends in, or (ending in another hallway) the middle of that hallway's colors. */
-function hallEndColors(lay, h, genres, depth) {
+function hallEndColors(lay, h, depth) {
   const p = [h.path[0], h.path[h.path.length - 1]];
   return p.map(([x, y]) => {
     const room = lay.zones.find(z => z.kind === "room" && x >= z.rect.x && y >= z.rect.y && x < z.rect.x + z.rect.w && y < z.rect.y + z.rect.h);
-    if (room) return themeOf(room, genres);
+    if (room) return themeOf(room);
     if (depth) return "";
     const other = lay.zones.find(z => z.kind === "hall" && z.hall !== h && z.rects.some(r => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h));
     if (!other) return "";
-    const [a, b] = hallEndColors(lay, other.hall, genres, 1); return a && b ? mixHex(a, b, 0.5) : a || b;
+    const [a, b] = hallEndColors(lay, other.hall, 1); return a && b ? mixHex(a, b, 0.5) : a || b;
   });
 }
 /* A runner corner (c0 joins right and down, c1 left and down, c2 right and up, c3 left and up), any width up to a tile,
@@ -3863,9 +3850,9 @@ function buildRoom(id, pieces, o) {
     r.tiles[y][x] = m[0] === null ? null : art[m[0]] || art.floor; r.over[y][x] = m[1] || null;
     // Colors: a room's floor and wall tints, and a hallway's walls blending from the room at one end to the room at the other.
     const part = m[0] === "floor" ? "floor" : m[0] === "upper" || m[0] === "lower" ? "wall" : null;
-    if (part && r.tiles[y][x]) { const t = tintAt(def, lay, z, part, x, y, o.genres); if (t) r.tiles[y][x] += "@" + t; }
+    if (part && r.tiles[y][x]) { const t = tintAt(def, lay, z, part, x, y); if (t) r.tiles[y][x] += "@" + t; }
     const zr = part === "wall" && z >= 0 && lay.zones[z].kind === "room" ? lay.zones[z] : null; // a wing with its own wallpaper (Joe 10/14): "key|color", the color for the wing patterns
-    if (zr && zr.rect.wallpaper) { (r.wpAt || (r.wpAt = mk(w, h, null)))[y][x] = zr.rect.wallpaper + (SLOT[zr.rect.wallpaper].wing ? "|" + (themeOf(zr, o.genres) || (zr.rect.tint && zr.rect.tint.wall) || "#c890a8") : ""); }
+    if (zr && zr.rect.wallpaper) { (r.wpAt || (r.wpAt = mk(w, h, null)))[y][x] = zr.rect.wallpaper + (SLOT[zr.rect.wallpaper].wing ? "|" + (themeOf(zr) || (zr.rect.tint && zr.rect.tint.wall) || "#c890a8") : ""); }
     r.solid[y][x] = !WALK_TILES.includes(ch);
   }
   (def.props || []).forEach(p => {
@@ -5186,8 +5173,8 @@ class Game {
       ach: p.ach || {}, visited: Array.isArray(p.visited) ? p.visited.filter(v => !/^tut_/.test(v)) : [], // (tutorial rooms never count)
       photos: Array.isArray(p.photos) ? p.photos.map(ph => { if (ph && ph.shot) delete ph.shot; return ph; }) : [], /* (2026-11-03 snapshots are drawn from their subject again) */ stamps: Array.isArray(p.stamps) ? p.stamps : [], where: p.where || null, sides: p.sides || {}, wiped: p.wiped || {},
       myNotes: p.myNotes || {}, reactions: p.reactions || {},
-      // For the stats on Someone's PC: days, streaks, time, steps, walls, the dark, favorite drink, plant and photo subject, verdicts by genre.
-      stats: Object.assign({ days: 0, lastDay: "", streak: 0, best: 0, secs: 0, dark: 0, steps: 0, bumps: 0, drinks: {}, plants: {}, shots: {}, loved: {}, nope: 0 }, p.stats || {}), noteName: typeof p.noteName === "string" ? p.noteName : "", clientId: typeof p.clientId === "string" ? p.clientId : "" }); // (everything else saved comes back as it was: the day, curious visitors, Bluu's finds, the office...)                    // chores counted per badge while clocked in
+      // For the stats on Someone's PC: days, streaks, time, steps, walls, the dark, favorite drink, plant and photo subject.
+      stats: Object.assign({ days: 0, lastDay: "", streak: 0, best: 0, secs: 0, dark: 0, steps: 0, bumps: 0, drinks: {}, plants: {}, shots: {}, nope: 0 }, p.stats || {}), noteName: typeof p.noteName === "string" ? p.noteName : "", clientId: typeof p.clientId === "string" ? p.clientId : "" }); // (everything else saved comes back as it was: the day, curious visitors, Bluu's finds, the office...)                    // chores counted per badge while clocked in
   }
   saveProgress() { if (this.wiped) return; this.checkAchievements(); try { if (this.saveKey) localStorage.setItem(this.saveKey, JSON.stringify(this.progress)); } catch (e) {} }
   /* ----- achievements ----- */
@@ -5702,7 +5689,7 @@ class Game {
     r.npcs = r.npcs.filter(n => !(n.x === x && n.y === y) || n.dayPerson || n.role || n.staff || n.usher || n.patrol || n.still);
     return this.tileFree(r, x, y);
   }
-  wingZones() { const r = this.rooms.museum; return r && r.zones ? r.zones.filter(z => z.kind === "room" && z.rect && z.rect.genre) : []; }
+  wingZones() { const r = this.rooms.museum; return r && r.zones ? r.zones.filter(z => z.kind === "room" && z.rect && z.rect.wing) : []; }
   spotIn(r, zoneId) { return r && this.freeSpot(r, null, zoneId); }
   /* Called after every (re)build: puts today's people and things back where today's state says. */
   placeDay() {
@@ -5953,7 +5940,7 @@ class Game {
   kidClue() { // where his mom is, for {clue}: "Volume II", "the café" or "the Screening Nook" (the lines add "in", "to"...)
     const d = this.dayState(), mo = d.mom; if (!mo) return { clue: "" };
     const z = mo.place === "nook" ? null : (this.rooms.museum.zones || []).find(q => q.id === mo.place);
-    const place = mo.place === "nook" ? this.roomName("screening") || "Screening Nook" : mo.place === "cafe" ? "café" : z ? z.name + (z.rect && z.rect.genre && !/\b(wing|volume [ivxlcdm]+)$/i.test(z.name) ? " wing" : "") : "museum"; // a wing's name ("Volume II") as is; another room's gets "wing"
+    const place = mo.place === "nook" ? this.roomName("screening") || "Screening Nook" : mo.place === "cafe" ? "café" : z ? z.name + (z.rect && z.rect.wing && !/\b(wing|volume [ivxlcdm]+)$/i.test(z.name) ? " wing" : "") : "museum"; // a wing's name ("Volume II") as is; another room's gets "wing"
     return { clue: /^volume /i.test(place) ? place : "the " + place };
   }
   /* A line's version by number (wrapping), instead of taking turns: Monday's conservator, the kid's line for this Tuesday. */
@@ -5964,8 +5951,8 @@ class Game {
   weekNo() { return Math.floor(daysBetween("2000-01-02", todayISO()) / 7); } // counts up by one every Sunday
   /* Thursday: five questions, multiple choice, a few seconds each. Mostly from the pieces themselves; your own ones too. */
   trivia() {
-    const ps = this.pack.pieces.filter(p => !p.tut && !(p.unveil && p.unveil > todayISO())), gs = this.pack.settings.genres, wings = this.wingZones();
-    const at = {}; assignCases(this.pack.pieces, gs).slots.forEach(s => { if (s.p) at[s.p.id] = s.where; }); const wingOf = p => at[p.id] || ""; // the wing its case is in
+    const ps = this.pack.pieces.filter(p => !p.tut && !(p.unveil && p.unveil > todayISO())), wings = this.wingZones();
+    const at = {}; assignCases(this.pack.pieces).slots.forEach(s => { if (s.p) at[s.p.id] = s.where; }); const wingOf = p => at[p.id] || ""; // the wing its case is in
     const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]), others = (all, right) => shuffle([...new Set(all.filter(v => v && v !== right))]).slice(0, 3);
     const qs = [];
     const custom = (this.pack.settings.text["thu.questions"] || TEXT["thu.questions"].v).filter(e => e && e.length >= 3 && !/^\[/.test(e[0]));
@@ -6146,13 +6133,6 @@ class Game {
   }
   posterShot(k) { return this.pack.settings.office.lock + "@" + k; } // a photo of a number poster counts for this code only (a new code moves the numbers: Joe 10/22)
   arrowsOn() { if (this.progress && this.progress.office) return false; const want = Object.keys(this.posterDigits()), got = (this.progress && this.progress.posterShots) || []; return !!want.length && want.every(k => got.includes(this.posterShot(k))); } // every number photographed
-  wingDone(id) { // every piece in the wing read front and back (once done, it stays done when new pieces arrive)
-    const done = this.progress.wingsDone || (this.progress.wingsDone = {}); if (done[id]) return true;
-    const today = todayISO(), inWing = new Set(assignCases(this.pack.pieces, this.pack.settings.genres).slots.filter(s => s.p && s.genre === id).map(s => s.p.id)); // the pieces in its cases (the wings go by air date now)
-    const ps = this.pack.pieces.filter(p => inWing.has(p.id) && !(p.unveil && p.unveil > today));
-    if (!ps.length || !ps.every(p => this.isRead(p))) return false;
-    done[id] = todayISO(); this.saveProgress(); return true;
-  }
   officeDoor() {
     if (this.officeOpen()) { this.warp("office", ...ROOMS.office.spawn); return; }
     if (this.keypadLocked()) { this.say(this.tx("office.lockout")); return; }
@@ -6691,7 +6671,7 @@ class Game {
   /* Closing a room for cleaning (Joe 10/21): the café and each wing have a rope stand just inside their way in. A on it: a
      dip, everyone but the staff (and the reader) steps out to the nearest spot outside, ropes go across every way in
      (blocked for visitors, not for you), and anyone headed in turns around. A again opens it. */
-  closableZones() { const M = this.rooms && this.rooms.museum; return M && M.zones ? M.zones.filter(z => z.id === "cafe" || (z.kind === "room" && z.rect && z.rect.genre)) : []; }
+  closableZones() { const M = this.rooms && this.rooms.museum; return M && M.zones ? M.zones.filter(z => z.id === "cafe" || (z.kind === "room" && z.rect && z.rect.wing)) : []; }
   zoneDoors(z) { // a zone's floor tiles you step into it on from the halls, and which way the rope runs on each ("v": across a way in from the side)
     const M = this.rooms.museum, C = M.zoneDoors || (M.zoneDoors = {}); if (C[z.id]) return C[z.id];
     const out = []; for (let y = 1; y < M.h - 1; y++) for (let x = 1; x < M.w - 1; x++) { if (M.solid[y][x] || this.zoneAt(M, x, y) !== z) continue;
@@ -7140,7 +7120,6 @@ class Game {
       const fav = per.filter(x => x[2]).sort((a, b) => b[2] / b[1] - a[2] / a[1])[0]; if (fav) add("READING", "Most-read wing", fav[0]);
     }
     add("RECOMMENDING", "Games recommended", t.recs); add("RECOMMENDING", "The right piece", t.helped); add("RECOMMENDING", "Not quite", st.nope);
-    const lg = this.topOf(st.loved), gn = lg && (this.pack.settings.genres || []).find(g => g.id === lg[0]); if (gn) add("RECOMMENDING", "Your best category", gn.name);
     add("CHORES", "Frames dusted", t.dusted); add("CHORES", "Frames straightened", t.straightened); add("CHORES", "Cases wiped", t.wiped); add("CHORES", "Plants watered", t.watered);
     const pl = this.topOf(st.plants); if (pl && pl[1] > 1) add("CHORES", "Favorite plant", "the " + pl[0] + " (watered " + pl[1] + " times)");
     add("CHORES", "Mugs found", t.mugs); add("CHORES", "Times you closed the museum", t.closings);
@@ -7701,7 +7680,7 @@ class Game {
      gets one more while it's getting busy and two more at the rush; the halls and the café keep theirs. Elsewhere (the
      lobby) one more at the rush. */
   crowdPlan(r, beat) {
-    const zoned = !!r.zoneAt, wing = z => !!(z && z.kind === "room" && z.rect && z.rect.genre);
+    const zoned = !!r.zoneAt, wing = z => !!(z && z.kind === "room" && z.rect && z.rect.wing);
     const groupOf = n => { if (!zoned) return "all"; const z = n.zone ? r.zones.find(q => q.id === n.zone) : this.zoneAt(r, n.x, n.y); return z ? z.id : "hall"; };
     const idle = r.npcs.filter(n => !n.leaving && (this.npcOwner(n) === "idle" || n.rhythm)), plan = {};
     const add = (g, zone) => plan[g] || (plan[g] = { now: [], zone, base: 0, want: 0, wing: zoned && wing(r.zones.find(q => q.id === g)) });
@@ -8220,10 +8199,13 @@ class Game {
     return (C[p.id] = c.toDataURL());
   }
   /* One card as a DOM element (the card view, the binder, the curator's Cards tab). kind: c common, r rare, f fake. */
+  cardColor(p) { // (Joe 12/11) the color of the wing its case is in; the oldest, on Volume I's touch screen: Volume I's
+    const A = assignCases(this.pack.pieces), s = A.slots.find(q => q.p === p) || (A.archived.includes(p) && A.order.find(q => q.wing)); return (s && s.color) || "#e8c070";
+  }
   cardElement(p, kind) {
     const L = this.cardList(), no = Math.max(1, L.findIndex(q => q.id === p.id) + 1), mk2 = (cls, parent, tag) => { const e = document.createElement(tag || "div"); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
-    const genre = (this.pack.settings.genres || []).find(g => g.id === p.genre), card = mk2("gt-card" + (kind === "r" ? " rare" : kind === "f" ? " fake" : ""));
-    card.style.setProperty("--g", genre ? genre.color : "#e8c070");
+    const card = mk2("gt-card" + (kind === "r" ? " rare" : kind === "f" ? " fake" : ""));
+    card.style.setProperty("--g", this.cardColor(p));
     const inn = mk2("gtc-in", card), top = mk2("gtc-top", inn);
     mk2("gtc-t", top).textContent = kind === "f" ? misspell(p.title, strSeed(p.id)) : p.title;
     mk2("gtc-no", top).textContent = String(no).padStart(2, "0") + "/" + String(L.length).padStart(2, "0");
@@ -8754,10 +8736,10 @@ class Game {
     cv.list.forEach(v => { if (v.state === "following" && !(this.fol && this.fol.cur === v)) v.state = "waiting"; }); // reloaded mid-follow (Joe 10/21: nobody waits around the wings any more; curious visitors only come over to you, approachTick)
     cv.back = []; // (Joe 10/21) the ones you helped don't come back the next day any more
   }
-  /* A museum wing with a genre, picked at random (null if there's no layout). */
+  /* A museum wing, picked at random (null if there's no layout). */
   galleryZone() {
     const id = Object.keys(ROOMS).find(k => layoutOf(ROOMS[k])), lay = id && layoutOf(ROOMS[id]); if (!lay) return null;
-    const rooms = lay.zones.filter(z => z.rect && z.rect.genre); return rooms.length ? rooms[(Math.random() * rooms.length) | 0].id : null;
+    const rooms = lay.zones.filter(z => z.rect && z.rect.wing); return rooms.length ? rooms[(Math.random() * rooms.length) | 0].id : null;
   }
   addVisitor(id, v, extra) {
     const r = this.rooms[id], s = r && (this.freeSpot(r, null, extra && extra.zone) || this.freeSpot(r)); if (!s) return null;
@@ -8927,7 +8909,7 @@ class Game {
     }
     if (this.fol === n) this.fol = null; n.follow = false; n.cur = null;
     cv.list = cv.list.filter(x => x !== v); Object.assign(v, { state: "recommended", piece: piece.id, day: todayISO(), room: null, take: ["agree", "disagree", "puzzled"][Math.floor(Math.random() * 3)] });
-    this.count("helped", v.id, v.asked ? this.pack.settings.rewards.helpedName : undefined); this.bump(this.progress.stats.loved, genreOf(piece, this.pack.settings.genres)); this.saveProgress(); // found from the description alone: helped; after asking the name: helpedName
+    this.count("helped", v.id, v.asked ? this.pack.settings.rewards.helpedName : undefined); this.saveProgress(); // found from the description alone: helped; after asking the name: helpedName
     const thanks = () => this.cheer(n, () => this.say(named(this.tx("cur.thanks", { title: piece.title, name: v.name })), () => { n.leaving = true; n.leaveT = 0; n.alpha = 1; if (far) this.farBack(); }), far);
     const q = this.pos(n), far = !n.follow && !(q.x + 16 > this.camX && q.x < this.camX + SW && q.y + 16 > this.camY && q.y < this.camY + SH); // off where you can't see them (Joe 10/19)
     if (!far) { thanks(); return; }
@@ -9506,12 +9488,12 @@ class Game {
   }
   /* Someone's PC: a list of every archived piece. Pick one to see its art and placards; LOG OFF to leave. */
   someonesPC() { this.quest("pc"); this.showStats(); }
-  /* A room's touch screen: the pieces of its genre that don't fit in its cases, to browse (and recommend). */
+  /* A room's touch screen: the oldest episodes, that don't fit in its cases, to browse (and recommend). */
   overflowScreen() {
     const p = this.player, [dx, dy] = DIRS[p.dir], z = this.zoneAt(this.room, p.x + dx, p.y + dy) || this.zone;
-    const g = z && z.rect ? z.rect.genre : "", gen = (this.pack.settings.genres || []).find(x => x.id === g), list = (this.overflow && this.overflow[g]) || [];
-    const title = (z ? z.name : gen ? gen.short || gen.name : "This room").toUpperCase(); // the wing's own name
-    if (!list.length) { this.say(this.tx("screen.empty", { room: z ? z.name : gen ? gen.name : "this room" })); return; }
+    const list = (z && this.overflow && this.overflow[z.id]) || [];
+    const title = (z ? z.name : "This room").toUpperCase(); // the wing's own name
+    if (!list.length) { this.say(this.tx("screen.empty", { room: z ? z.name : "this room" })); return; }
     this.overflowList(title, list);
   }
   overflowList(title, list) {
@@ -9706,14 +9688,14 @@ class Game {
     if (this.mugSeed === undefined) this.mugSeed = (Math.random() * 1e9) | 0; // somewhere different every time you start the game (Joe 10/11), steady while you play
     const today = todayISO(), rooms = Object.keys(ROOMS).filter(id => ROOMS[id].mugSpots), seed = strSeed("mug" + today + ":" + this.mugSeed);
     const catRooms = Object.keys(ROOMS).filter(id => ROOMS[id].catSpots), cs = strSeed("cat" + today + this.catBucket() + ":" + RUN_SEED);
-    const o = { genres: this.pack.settings.genres, curator: this.curator, today, hung: this.hungNow, tod: this.tod(), crowd: this.crowdToday(), catRoom: catRooms[cs % catRooms.length], catIndex: cs >>> 5,
+    const o = { curator: this.curator, today, hung: this.hungNow, tod: this.tod(), crowd: this.crowdToday(), catRoom: catRooms[cs % catRooms.length], catIndex: cs >>> 5,
       mugRoom: this.progress.mug === today ? null : rooms[seed % rooms.length], mugIndex: seed >>> 4, closing: this.closing };
     let n = 0, m = 0; o.spotStart = {}; o.caseStart = {};
     for (const id of Object.keys(ROOMS)) { o.spotStart[id] = n; n += (ROOMS[id].spots || []).length; o.caseStart[id] = m; m += (ROOMS[id].cases || []).length; }
-    const split = archiveSplit(this.pack.pieces), cases = assignCases(this.pack.pieces, this.pack.settings.genres);
+    const split = archiveSplit(this.pack.pieces), cases = assignCases(this.pack.pieces);
     o.caseFor = cases.byRoom; o.community = split.community; this.archived = [...cases.archived, ...split.archived.filter(p => p.kind !== "episode")];
-    // A room's overflow (its genre's episodes that don't fit its cases) is on that room's touch screen.
-    this.overflow = {}; const first = cases.order.find(sl => sl.genre); if (first && cases.archived.length) this.overflow[first.genre] = cases.archived.slice(); // the oldest that don't fit: on the touch screen at the start of the timeline (the first wing's)
+    // The episodes that don't fit the cases are on a touch screen.
+    this.overflow = {}; const first = cases.order.find(sl => sl.wing); if (first && cases.archived.length) this.overflow[first.wing] = cases.archived.slice(); // the oldest that don't fit: on the touch screen at the start of the timeline (the first wing's)
     this.rooms = {}; Object.keys(ROOMS).forEach(id => (this.rooms[id] = buildRoom(id, this.pack.pieces, o)));
     this.tutDress(); this.dressLab(); this.dockDress(); this.zoneDress(); if (this.tool === undefined) { const on = this.progress.tools && this.progress.tools.on; this.tool = on === undefined ? "phone" : TOOLS[on] ? on : null; } this.seatGuests(); this.placeJoe(); this.placeDay(); // (the phone in hand to start)
     this.placeCurious(); this.placeMembers(); this.giveLife();
@@ -9856,12 +9838,11 @@ class Game {
     if (first) this.progress.firstCoin = true;
     return () => { got.push(k); this.progress.tally.found = (this.progress.tally.found || 0) + 1; this.saveProgress(); this.say(this.tx("coin.find"), () => this.earn(1)); };
   }
-  /* An arrow sign's words and color: from its genre (Visitors, Genres), unless it has its own. */
+  /* An arrow sign's words and color: from the room it points to, unless it has its own. */
   arrowInfo(a) {
-    const g = (this.pack.settings.genres || []).find(g => g.id === a.genre);
-    const lay = layoutOf(ROOMS[this.room ? this.room.id : "museum"]), z = g && lay && lay.zones.find(q => q.rect && q.rect.genre === g.id);
+    const lay = layoutOf(ROOMS[this.room ? this.room.id : "museum"]), z = a.room && lay ? lay.zones.find(q => q.kind === "room" && q.id === a.room) : null;
     const vol = !a.label && z && this.arrowsOn() && (z.name.match(/^Volume ([IVXLCDM]+)$/) || [])[1], d = vol && this.officeCode()[unroman(vol) - 1]; // Behind the Scenes: the digit in this wing's place
-    return { label: a.label || (d && d !== "0" ? "Volume " + roman(+d) : z ? z.name : g ? g.name : "This way"), color: /^#[0-9a-f]{6}$/i.test(a.color || "") ? a.color : g ? g.color : "#c8a070" };
+    return { label: a.label || (d && d !== "0" ? "Volume " + roman(+d) : z ? z.name : "This way"), color: /^#[0-9a-f]{6}$/i.test(a.color || "") ? a.color : themeOf(z) || "#c8a070" };
   }
   /* A big arrow painted across the wall (both wall rows, w tiles long) with the room's name on it, in the room's color. */
   arrowArt(a) {
@@ -9886,8 +9867,8 @@ class Game {
   readDirectory() {
     const id = Object.keys(ROOMS).find(k => layoutOf(ROOMS[k])), lay = id && layoutOf(ROOMS[id]);
     if (!lay) { this.say([...this.tx("dir.head"), "Everything's through the door ahead."]); return; }
-    const rooms = lay.zones.filter(z => z.kind === "room"), mid = rooms.find(z => z.id === "cafe") || rooms.find(z => !z.rect.genre) || rooms[0];
-    const c = r => [r.x + r.w / 2, r.y + r.h / 2], [mx, my] = c(mid.rect), names = this.pack.settings.genres || [];
+    const rooms = lay.zones.filter(z => z.kind === "room"), mid = rooms.find(z => z.id === "cafe") || rooms.find(z => !z.rect.wing) || rooms[0];
+    const c = r => [r.x + r.w / 2, r.y + r.h / 2], [mx, my] = c(mid.rect);
     const dirOf = r => { const [x, y] = c(r), dx = x - mx, dy = y - my, ns = Math.abs(dy) > 2 ? (dy < 0 ? "north" : "south") : "", ew = Math.abs(dx) > 2 ? (dx < 0 ? "west" : "east") : ""; return ns + ew || "next door"; };
     // Its words are in Words, Signs: the room names and directions come from the layout.
     const middle = mid.id === "cafe" ? "café" : mid.name, pages = [...this.tx("dir.head"), ...this.tx("dir.middle", { place: mid.name })];
@@ -12617,6 +12598,6 @@ window.GOQ = { VISITOR_NAMES, packText, piecePicName, PIECE_DIR, ANSWER_QS, ytVi
   spotCount: () => Object.values(ROOMS).reduce((a, r) => a + (r.spots || []).length, 0),
   caseCount: () => Object.values(ROOMS).reduce((a, r) => a + (r.cases || []).length, 0),
   spotRooms: () => Object.keys(ROOMS).filter(id => (ROOMS[id].spots || []).length).map(id => ({ id, name: ROOMS[id].name, n: ROOMS[id].spots.length })),
-  BUILTIN_ROOMS, applyRooms, normalizeRoom, SLOTS_BY_KEY: SLOT, normalizeLayout, carveLayout, hallRects, themeOf, hallEndColors, hallLength, layoutOf, LAYOUT_MAX_W, LAYOUT_MAX_H, SAMPLE_GENRES, genreOf, assignCases, volumeNames, roman, runnerTiles, drawRunner,
+  BUILTIN_ROOMS, applyRooms, normalizeRoom, SLOTS_BY_KEY: SLOT, normalizeLayout, carveLayout, hallRects, themeOf, hallEndColors, hallLength, layoutOf, LAYOUT_MAX_W, LAYOUT_MAX_H, assignCases, volumeNames, roman, runnerTiles, drawRunner,
   placeholderPainting: p => { const n = normalizePiece(p, 0); return paint([paintingGrid(n)], 24, 18, 1, n.colors); } };
 })();
