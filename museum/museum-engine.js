@@ -10763,7 +10763,7 @@ class Game {
     if (this.fol && all.includes(this.fol)) this.fol = null;
     this.restoreUsher(); this.tour = null;
   }
-  restoreUsher() { const T = this.tour, L = this.rooms && this.rooms.lobby; if (T && T.deskUsher && L && !L.npcs.some(n => n.usher)) L.npcs.push(T.deskUsher); if (T) T.deskUsher = null; }
+  restoreUsher() { const T = this.tour, L = this.rooms && this.rooms.lobby; if (T && T.deskUsher && L && !L.npcs.some(n => n.usher) && !this.closing) L.npcs.push(T.deskUsher); if (T) T.deskUsher = null; } // after the closing announcement he's gone home with everyone (Joe 12/11: he used to pop back behind the desk and keep the lobby lights on); reopening rebuilds the lobby with him in it
   tourPlace(n, room, at, dir) { // where someone in the tour group is headed (between rooms too)
     this.tourStand(n); n.aside = null; n.goal = { room, at, dir };
   }
@@ -12605,7 +12605,7 @@ function mountControls(game, host) {
 
 /* Shared with curator.html. */
 /* Bump this with every engine change. The pages show it, so it's easy to tell which engine file a browser actually loaded. */
-const VERSION = "2026-12-11 cards 187";
+const VERSION = "2026-12-11 cards 188";
 /* Lines Claude wrote in Joe's style (Joe 10/11), shown with a "claude" tag in the Writers' Room until they're changed: every
    version of each TEXT entry marked by: "claude", plus single versions Claude added to lines that are otherwise Joe's. */
 const CLAUDE_LINES = Object.assign(Object.fromEntries(Object.keys(TEXT).filter(k => TEXT[k].by === "claude").map(k => [k, TEXT[k].v.map(p => p.join("\n"))])),
