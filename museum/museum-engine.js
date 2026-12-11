@@ -2131,6 +2131,11 @@ function normalizePack(p) {
   const bin = (shin.bluu && typeof shin.bluu === "object") ? shin.bluu : {};
   shop.bluu = { carry: Array.isArray(bin.carry) ? bin.carry.map(x => str(x, 60)).filter(Boolean).slice(0, 60) : null, shirt: bin.shirt !== false,
     markup: Math.max(1, Math.min(3, Math.round((+bin.markup || 1.5) * 10) / 10)), fakes: Math.max(0, Math.min(100, Math.round(bin.fakes === undefined ? 50 : +bin.fakes || 0))) };
+  // Every Sunday (Joe 12/11), once ticked: a random unveil gift on the featured pedestal and a random drink of the week, from
+  // every unveil so far and the café's own extra drinks here (not from a piece), instead of the latest unveil's.
+  shop.rotate = !!shin.rotate;
+  shop.extraDrinks = (Array.isArray(shin.extraDrinks) ? shin.extraDrinks : []).filter(d => d && str(d.name, 40)).slice(0, 40).map(d => ({ name: str(d.name, 40), color: isHex(d.color) ? d.color : "",
+    price: Math.max(0, Math.min(99, Math.round(+d.price || 0))), iced: !!d.iced, caf: d.caf !== false, line: Array.isArray(d.line) ? d.line.map(x => str(x, 200)).filter(Boolean).slice(0, 6) : [] }));
   // The café's regular drinks: each with its own price (an older pack's one price for all) and whether it's served iced.
   shop.drinks = DRINKS.map(d => { const o = (Array.isArray(shin.drinks) ? shin.drinks : []).find(x => x && x.id === d.id) || {};
     return { id: d.id, name: str(o.name, 30) || d.name, price: Math.max(0, Math.min(99, Math.round(o.price === undefined ? shop.drinkPrice : +o.price || 0))), iced: !!o.iced, caf: o.caf === undefined ? d.id !== "cocoa" : !!o.caf }; }); // caf: counts toward the coffee rush (three in a row)
@@ -8453,8 +8458,16 @@ class Game {
     const st = this.stockToday(off); return st.length ? st[strSeed("feat|" + todayISO() + (off || 0)) % st.length].id : "";
   }
   giftItems() { return this.unveiled().map(p => this.giftOf(p)).filter(Boolean); } // oldest first
-  weekGift() { const g = this.giftItems(); return g[g.length - 1] || null; }
-  weekDrink() { const ps = this.unveiled().filter(p => p.drink), p = ps[ps.length - 1]; return p ? { id: "week", name: p.drink, piece: p.id, color: p.drinkColor, line: p.drinkLine, price: p.drinkPrice, iced: p.drinkIced, caf: p.drinkCaf } : null; }
+  weekGift() { const g = this.giftItems(); return (this.pack.settings.shop.rotate ? g[this.weekPick("gift", g.length)] : g[g.length - 1]) || null; }
+  weekDrink() {
+    const ps = this.unveiled().filter(p => p.drink), of = p => ({ id: "week", name: p.drink, piece: p.id, color: p.drinkColor, line: p.drinkLine, price: p.drinkPrice, iced: p.drinkIced, caf: p.drinkCaf });
+    if (!this.pack.settings.shop.rotate) return ps.length ? of(ps[ps.length - 1]) : null;
+    const all = [...ps.map(of), ...this.pack.settings.shop.extraDrinks.map(d => ({ id: "week", name: d.name, piece: "", color: d.color, line: d.line, price: d.price, iced: d.iced, caf: d.caf }))];
+    return all[this.weekPick("drink", all.length)] || null;
+  }
+  weekPick(what, n) { // (Joe 12/11) this week's random pick of n, the same for everyone, new every Sunday, never last week's again
+    if (n < 2) return 0; const at = w => strSeed(what + "|" + w) % n, w = this.weekNo(), k = at(w); return k === at(w - 1) ? (k + 1) % n : k;
+  }
   /* The café's regular drinks, as the menu has them (name, price, iced), with the color an iced cup shows. */
   npcDrink(sp) { // a visitor's drink: anything on the menu, the drink of the week included, iced if the menu says so; sp (cafeSpecial()): today's special
     const wk = this.weekDrink(), menu = [...this.menuDrinks(), ...(wk ? [wk] : [])], i = sp ? sp.k : Math.floor(Math.random() * menu.length), md = sp ? sp.d : menu[i];
@@ -12592,7 +12605,7 @@ function mountControls(game, host) {
 
 /* Shared with curator.html. */
 /* Bump this with every engine change. The pages show it, so it's easy to tell which engine file a browser actually loaded. */
-const VERSION = "2026-11-18 cards 186";
+const VERSION = "2026-12-11 cards 187";
 /* Lines Claude wrote in Joe's style (Joe 10/11), shown with a "claude" tag in the Writers' Room until they're changed: every
    version of each TEXT entry marked by: "claude", plus single versions Claude added to lines that are otherwise Joe's. */
 const CLAUDE_LINES = Object.assign(Object.fromEntries(Object.keys(TEXT).filter(k => TEXT[k].by === "claude").map(k => [k, TEXT[k].v.map(p => p.join("\n"))])),

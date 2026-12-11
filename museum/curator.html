@@ -484,7 +484,7 @@ dialog.rchooser h4{margin:12px 0 6px;font-size:.8rem;color:var(--muted)}
 /* Which engine this page expects. Bump it with every release (it's also shown as the version line).
    The engine is loaded with the version in its address (museum-engine.js?v=...), so browsers fetch the new file
    instead of reusing an old copy. If an old copy slips through anyway, it's fetched fresh once more. */
-window.GOQ_WANT = "2026-11-18 cards 186";
+window.GOQ_WANT = "2026-12-11 cards 187";
 /* Updating is automatic. Until the right engine is running, a cover sits over the page, so an old copy can never open
    (or save, or export) your draft: an old engine quietly drops what it doesn't know about.
    1. version.json (always fetched fresh) names the latest version. If this page is older, it reloads itself with a new
@@ -2798,6 +2798,35 @@ function renderShop() {
       el("label", { class: "wide" }, [document.createTextNode("The barista's line"), line])]));
   });
   wrap.appendChild(drinks);
+  // Every Sunday, a random pick (Joe 12/11): the featured gift and the drink of the week from all of them, instead of the latest unveil's
+  { sh.extraDrinks = sh.extraDrinks || [];
+    const rot = el("input", { type: "checkbox", checked: !!sh.rotate }), now = el("p", { class: "note", style: "margin:8px 0 0" }), list = el("div");
+    const drawNow = () => { const keep = game.pack.settings.shop; let d = null, g = null;
+      try { game.pack.settings.shop = GOQ.normalizePack({ settings: { shop: sh } }).settings.shop; d = game.weekDrink(); g = game.weekGift(); } finally { game.pack.settings.shop = keep; }
+      now.textContent = "This week: " + (d ? d.name : "no drink of the week") + " and " + (g ? g.name : "no gift") + " on the featured stand" + (sh.featured ? " (but your pick below is featured instead)" : "") + "."; };
+    rot.addEventListener("change", () => { sh.rotate = rot.checked; changed({ now: true }); drawNow(); });
+    const drawList = () => { list.innerHTML = "";
+      sh.extraDrinks.forEach((d, i) => {
+        const nm = el("input", { type: "text", value: d.name || "", maxlength: 40, placeholder: "Drink name", "aria-label": "Drink name" }); nm.addEventListener("input", () => { d.name = nm.value; changed(); drawNow(); });
+        const col = el("input", { type: "color", value: d.color || "#c89040", "aria-label": "Cup color" }); col.addEventListener("input", () => { d.color = col.value; changed(); });
+        const pr = el("input", { type: "number", min: 0, max: 99, value: d.price || 0, "aria-label": "Price" }); pr.addEventListener("input", () => { d.price = Math.max(0, Math.min(99, Math.round(+pr.value || 0))); changed(); });
+        const ic = el("input", { type: "checkbox", checked: !!d.iced }); ic.addEventListener("change", () => { d.iced = ic.checked; changed(); });
+        const cf = el("input", { type: "checkbox", checked: d.caf !== false }); cf.addEventListener("change", () => { d.caf = cf.checked; changed(); });
+        const line = el("textarea", { rows: 2, placeholder: "What the barista says when serving it (one page per line)", "aria-label": "Barista's line" }); line.value = (d.line || []).join("\n");
+        line.addEventListener("input", () => { d.line = line.value.split("\n").map(x => x.trim()).filter(Boolean); changed(); });
+        list.appendChild(el("div", { class: "fields", style: "border-top:2px solid var(--line);padding-top:10px;margin-top:10px" }, [
+          el("label", {}, [document.createTextNode("Drink name"), nm]), el("label", {}, [document.createTextNode("Cup color"), col]), el("label", {}, [document.createTextNode("Price (tokens)"), pr]),
+          el("label", { class: "check", style: "align-self:end" }, [ic, document.createTextNode("Iced")]), el("label", { class: "check", style: "align-self:end", title: "Counts toward the coffee rush" }, [cf, document.createTextNode("Has caffeine")]),
+          el("label", { class: "wide" }, [document.createTextNode("The barista's line"), line]),
+          el("div", { class: "acts" }, [el("button", { type: "button", class: "btn small quiet", text: "Remove", onclick: () => { sh.extraDrinks.splice(i, 1); changed({ now: true }); drawList(); drawNow(); } })])]));
+      });
+    };
+    drawList(); drawNow();
+    wrap.appendChild(el("section", { class: "prow", style: "display:block;margin:10px 0 16px" }, [el("h3", { text: "A new pick every Sunday", style: "margin:0 0 4px" }),
+      el("p", { class: "note", style: "margin:0 0 8px", text: "Ticked: every Sunday the café's drink of the week and the gift on the featured stand are picked at random from everything so far: every unveil's drink and gift, plus the drinks below. Everyone gets the same pick that week, and never the same as last week. Unticked: the latest unveil's, as before. A featured item you pick below still wins." }),
+      el("label", { class: "check" }, [rot, document.createTextNode("Pick a random drink of the week and featured gift every Sunday")]), now,
+      el("h4", { text: "More drinks for the pick", style: "margin:14px 0 0" }), el("p", { class: "note", style: "margin:4px 0 0", text: "Drinks of the week that don't come from a piece. They're only used while the box above is ticked." }), list,
+      el("div", { class: "row", style: "margin-top:10px" }, [el("button", { type: "button", class: "btn small", text: "Add a drink", onclick: () => { sh.extraDrinks.push({ name: "New drink", color: "#c89040", price: 3, iced: false, caf: true, line: [] }); changed({ now: true }); drawList(); drawNow(); } })])])); }
   // Popcorn: the stand in the theater hallway
   { const pc = el("input", { type: "number", min: 0, max: 99, value: sh.popcorn === undefined ? 3 : sh.popcorn, style: "max-width:120px" });
     pc.addEventListener("input", () => { sh.popcorn = Math.max(0, Math.min(99, Math.round(+pc.value || 0))); changed(); });
@@ -2810,7 +2839,7 @@ function renderShop() {
     wrap.appendChild(el("section", { class: "prow", style: "display:block;margin:10px 0 16px" }, [el("h3", { text: "Today's special", style: "margin:0 0 4px" }),
       el("p", { class: "note", style: "margin:0 0 8px", text: "Chalked on the sandwich board by the café (its cup is drawn on it, and looking at it says the name and price), and starred on the menu. Move the board in Rooms; its words are in Words, Café." }), sp])); }
   // Featured item and today's stock
-  { const fsel = el("select", { "aria-label": "Featured item" }, [el("option", { value: "", text: "Automatic: the unveil gift while it's new, or else one of today's stock" }), ...sh.items.map(it => el("option", { value: it.id, text: it.name + (it.gift ? " (unveil gift)" : "") + ", always" }))]);
+  { const fsel = el("select", { "aria-label": "Featured item" }, [el("option", { value: "", text: "Automatic: this week's gift (the newest unveil's, or the Sunday pick), or else one of today's stock" }), ...sh.items.map(it => el("option", { value: it.id, text: it.name + (it.gift ? " (unveil gift)" : "") + ", always" }))]);
     fsel.value = sh.featured || ""; fsel.addEventListener("change", () => { sh.featured = fsel.value; changed({ now: true }); drawStock(); });
     const n = el("input", { type: "number", min: 1, max: 40, value: sh.stock || 4, style: "max-width:90px" }); n.addEventListener("input", () => { sh.stock = Math.max(1, Math.min(40, Math.round(+n.value || 4))); changed(); drawStock(); });
     const stock = el("div", { class: "note" });
