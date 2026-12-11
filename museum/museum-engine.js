@@ -6094,7 +6094,7 @@ class Game {
      Off B1 Storage, behind a keypad that always takes a code (Joe 10/22). "Behind the Scenes": once every exhibit is read
      front and back, the theater hallway's posters turn into numbers, only seen in a photo (the flash); once each of them is
      photographed, the big Volume arrows in the museum swap their roman numeral for the digit in that place (the arrow to
-     Volume I shows the first digit, and so on), and the wing with no arrow gets the number left over. No 0s in the code.
+     Volume I shows the first digit, and so on; Volumes III and IV have their own signs inside, Joe 12/11). One digit per wing, no 0s.
      One code for everyone (curator, Staff tab), so players can trade it. A curator badge always gets in, and starts there. */
   /* What you look like: the curator in person on a curator badge, the staff uniform on shift, the shirt if you wear it. */
   playerSheet(base) { // the GOQ shirt (Joe 10/19): its design goes on your own clothes (the player or the curator), with your skin tone; not over the staff uniform
