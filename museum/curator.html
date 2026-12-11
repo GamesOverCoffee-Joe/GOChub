@@ -484,7 +484,7 @@ dialog.rchooser h4{margin:12px 0 6px;font-size:.8rem;color:var(--muted)}
 /* Which engine this page expects. Bump it with every release (it's also shown as the version line).
    The engine is loaded with the version in its address (museum-engine.js?v=...), so browsers fetch the new file
    instead of reusing an old copy. If an old copy slips through anyway, it's fetched fresh once more. */
-window.GOQ_WANT = "2026-11-18 cards 186";
+window.GOQ_WANT = "2026-12-11 cards 189";
 /* Updating is automatic. Until the right engine is running, a cover sits over the page, so an old copy can never open
    (or save, or export) your draft: an old engine quietly drops what it doesn't know about.
    1. version.json (always fetched fresh) names the latest version. If this page is older, it reloads itself with a new
@@ -561,8 +561,6 @@ function packOut() {
     if (p.hint) o.hint = p.hint;
     { const qz = GOQ.normalizePiece({ title: "x", quiz: p.quiz }, 0).quiz; if (qz.length) o.quiz = qz; } // its quiz pool (Joe 10/20), the half-written ones left out
     if (p.rel) o.rel = p.rel;
-    if (p.genre) o.genre = p.genre;
-    if (p.blend) o.blend = p.blend;
     if (p.unveil && p.kind !== "community") o.unveil = p.unveil; // (community pieces are just up: no unveiling)
     if (p.aired) o.aired = p.aired;
     if (p.drink) { o.drink = p.drink; if (p.drinkColor) o.drinkColor = p.drinkColor; if (p.drinkLine && p.drinkLine.length) o.drinkLine = p.drinkLine; if (p.drinkPrice) o.drinkPrice = p.drinkPrice; if (p.drinkIced) o.drinkIced = true; if (p.drinkCaf === false) o.drinkCaf = false; }
@@ -1101,7 +1099,7 @@ function renderStaff() {
   ocode.addEventListener("input", () => { const v = ocode.value.replace(/[^1-9]/g, "").slice(0, 8); if (v !== ocode.value) ocode.value = v; ozero.hidden = !/0/.test(v); draft.settings.office.lock = GOQ.officeLock(v || "41917"); changed(); }); // saved scrambled; no 0s (Joe 10/22)
   wrap.appendChild(el("section", { class: "prow", style: "display:block" }, [
     el("h3", { text: "Curator's office keypad", style: "margin:0 0 4px" }),
-    el("p", { class: "note", style: "margin:0 0 12px", text: "The code on the office door in B1, the same for everyone so players can trade it. One digit per Volume, Volume I first, 1 to 9 only (no 0s): five wings, five digits. Once every exhibit is read front and back, the theater hallway's posters turn into the code's digits (mixed up, and only a photo shows them). Once each one is photographed, the big Volume arrows in the museum show the digit in their place instead of their roman numeral (the arrow to Volume I shows the first digit), and the wing with no arrow gets the one left over. The keypad works any time; it's saved scrambled in the pack, and locks for the day after three wrong tries. A curator badge always gets in." }),
+    el("p", { class: "note", style: "margin:0 0 12px", text: "The code on the office door in B1, the same for everyone so players can trade it. One digit per Volume, Volume I first, 1 to 9 only (no 0s): six wings, six digits. Once every exhibit is read front and back, the theater hallway's posters turn into the code's digits (mixed up, and only a photo shows them). Once each one is photographed, the big Volume arrows in the museum, and the wing signs on the back walls of Volumes III and IV, show the digit in their place instead of their roman numeral (the arrow to Volume I shows the first digit). The keypad works any time; it's saved scrambled in the pack, and locks for the day after three wrong tries. A curator badge always gets in." }),
     el("div", { class: "fields", style: "max-width:420px" }, [el("label", {}, [document.createTextNode("Code"), ocode])]), ozero,
   ]));
   draft.settings.friday = Array.isArray(draft.settings.friday) ? draft.settings.friday : [];
@@ -1645,7 +1643,7 @@ function placeAt(t) {
     const wy = isLayout(d) ? wallRowAt(d, t) : 1;
     if (wy === null) { status("Tap a wall (the back wall of a room or hallway) to hang it.", true); R.undo.pop(); return; }
     if (p.kind === "lamp") (d.lamps = d.lamps || []).push([t.x, wy]);
-    else (d.arrows = d.arrows || []).push({ x: t.x, y: wy, w: 4, dir: "right", genre: ((draft.settings.genres || [])[0] || {}).id || "" });
+    else (d.arrows = d.arrows || []).push({ x: t.x, y: wy, w: 4, dir: "right", room: (wingRooms()[0] || {}).id || "" });
   }
   else if (p.kind === "spot" || p.kind === "wallArt") {
     // The museum has walls at every height: hang it on the wall you tapped (or the one just above).
@@ -1928,30 +1926,28 @@ function renderLayoutPanel(box, d) {
   if (r) {
     box.appendChild(el("h3", { text: r.name }));
     const name = el("input", { type: "text", value: r.name }); name.addEventListener("change", () => layEdit(L2 => { layRoom(L2, r.id).name = name.value.trim() || "Room"; }));
-    if (r.genre) { name.disabled = true; name.value = (GOQ.volumeNames(L.rooms.map(q => ({ id: q.id, genre: q.genre, order: q.order }))).find(q => q.id === r.id) || r).name; } // a wing: named by its place in the timeline
-    box.appendChild(field("Name", name, r.genre ? "Wings are named by their place in the timeline: Volume I holds the oldest episodes, then Volume II, and so on. New wings carry on the count." : "Said when you walk in."));
+    if (r.wing) { name.disabled = true; name.value = (GOQ.volumeNames(L.rooms.map(q => ({ id: q.id, wing: q.wing, order: q.order }))).find(q => q.id === r.id) || r).name; } // a wing: named by its place in the timeline
+    box.appendChild(field("Name", name, r.wing ? "Wings are named by their place in the timeline: Volume I holds the oldest episodes, then Volume II, and so on. New wings carry on the count." : "Said when you walk in."));
     const w = el("input", { type: "number", min: 2, max: 60, value: r.w }), hh = el("input", { type: "number", min: 2, max: 60, value: r.h });
     const resize = () => { const L2 = layApply(L, { kind: "edge", id: r.id, r: true, b: true }, (+w.value || r.w) - r.w, (+hh.value || r.h) - r.h); if (!L2) { status("That would cut off a hallway. Move the hallway first.", true); return; } layEdit(L3 => Object.assign(L3, L2)); };
     w.addEventListener("change", resize); hh.addEventListener("change", resize);
     box.appendChild(el("div", { class: "rrow" }, [field("Width", w), field("Depth", hh)]));
     box.appendChild(el("p", { class: "note", text: "Floor tiles, not counting the walls. Or drag the room's walls on the map." }));
-    const genres = draft.settings.genres || GOQ.SAMPLE_GENRES, gs = el("select", {}, [el("option", { value: "", text: "Not a wing (no episodes)" })].concat(genres.map(g => el("option", { value: g.id, text: g.name }))));
-    gs.value = r.genre || ""; gs.addEventListener("change", () => layEdit(L2 => { layRoom(L2, r.id).genre = gs.value; }));
-    box.appendChild(field("Wing", gs, "Pick a category to make this room a wing: a Volume in the timeline, with that category's color. Episodes go in the wings by air date. Edit the categories in the Visitors tab."));
-    if (r.genre) { const od = el("input", { type: "number", min: 1, max: 99, value: r.order || "", placeholder: "In the layout's order" }); od.addEventListener("change", () => layEdit(L2 => { const q = layRoom(L2, r.id), v = Math.round(+od.value || 0); if (v > 0) q.order = Math.min(99, v); else delete q.order; }));
+    const wk = el("input", { type: "checkbox", checked: !!r.wing }); wk.addEventListener("change", () => layEdit(L2 => { const q = layRoom(L2, r.id); if (wk.checked) q.wing = true; else delete q.wing; }));
+    box.appendChild(el("label", { class: "check" }, [wk, document.createTextNode("This room is a wing: a Volume in the timeline. Episodes go in the wings' cases by air date, and its theme color (below) colors its arrows and its episodes' trading cards.")]));
+    if (r.wing) { const od = el("input", { type: "number", min: 1, max: 99, value: r.order || "", placeholder: "In the layout's order" }); od.addEventListener("change", () => layEdit(L2 => { const q = layRoom(L2, r.id), v = Math.round(+od.value || 0); if (v > 0) q.order = Math.min(99, v); else delete q.order; }));
       box.appendChild(field("Place in the timeline", od, "1 holds the oldest episodes, then 2, and so on; the last holds the newest. Empty: after the numbered ones, in the layout's order.")); }
     if (r.edits && r.edits.length) box.appendChild(el("div", { class: "row" }, [el("span", { class: "note", text: r.edits.length + " shape tweak" + (r.edits.length === 1 ? "" : "s") + ". " }),
       el("button", { type: "button", class: "btn small quiet", text: "Back to a plain rectangle", onclick: () => layEdit(L2 => { layRoom(L2, r.id).edits = []; }) })]));
     box.appendChild(artRow(() => r.art || {}, (L2, a) => { const q = layRoom(L2, r.id); if (a) q.art = a; return q.art || {}; }));
     // Colors: the room's theme (hallways blend between rooms' themes), and tints for its floor and walls.
-    const genreCol = ((draft.settings.genres || []).find(g => g.id === r.genre) || {}).color || "";
     const colorField = (label, hint, get, set) => {
       const v = get(), inp = el("input", { type: "color", value: v || "#808080" }), clr = el("button", { type: "button", class: "btn small quiet", text: v ? "Clear" : "None", disabled: !v, onclick: () => layEdit(L2 => set(layRoom(L2, r.id), "")) });
       inp.addEventListener("change", () => layEdit(L2 => set(layRoom(L2, r.id), inp.value)));
       return el("label", { class: "rfield" }, [el("span", { text: label }), el("small", { text: hint }), el("div", { class: "row", style: "gap:8px;align-items:center" }, [inp, clr])]);
     };
     box.appendChild(el("div", { class: "rrow" }, [
-      colorField("Theme color", r.color ? "Hallways blend from this room's theme to the next." : genreCol ? "Using its category's color. Pick one to override it." : "Hallways blend from this room's theme to the next.", () => r.color || genreCol, (q, v) => { q.color = v; }),
+      colorField("Theme color", r.wing ? "Hallways blend from this room's theme to the next. A wing's arrows and trading cards use it too." : "Hallways blend from this room's theme to the next.", () => r.color, (q, v) => { q.color = v; }),
       colorField("Floor color", "Tints the floor art. Clear for the art's own color.", () => (r.tint || {}).floor, (q, v) => { q.tint = Object.assign({}, q.tint, { floor: v }); }),
       colorField("Wall color", "Tints the walls, under any murals. Clear for the art's own color.", () => (r.tint || {}).wall, (q, v) => { q.tint = Object.assign({}, q.tint, { wall: v }); }),
     ]));
@@ -1984,7 +1980,7 @@ function renderLayoutPanel(box, d) {
       h.path.length > 2 && h.path[0][0] !== h.path[h.path.length - 1][0] && h.path[0][1] !== h.path[h.path.length - 1][1] ? null : h.path.length > 2 ? el("button", { type: "button", class: "btn small quiet", text: "Make it straight", onclick: () => layEdit(L2 => { const q = layHall(L2, h.id); q.path = [q.path[0], q.path[q.path.length - 1]]; }) }) : null,
       el("button", { type: "button", class: "btn small quiet", text: "Delete this hallway", onclick: () => { if (!confirm("Delete " + h.name + "?")) return; layEdit(L2 => { L2.halls = L2.halls.filter(q => q.id !== h.id); }); R.laySel = null; renderInspector(); } }),
     ]));
-    const wl = h.walls || { mode: "auto" }, ends = GOQ.hallEndColors(GOQ.carveLayout(L), h, draft.settings.genres || GOQ.SAMPLE_GENRES);
+    const wl = h.walls || { mode: "auto" }, ends = GOQ.hallEndColors(GOQ.carveLayout(L), h);
     const ms = el("select", {}, [["auto", "Blend between the rooms it joins"], ["custom", "Blend between two colors I pick"], ["plain", "The wall art's own color"]].map(([v, l]) => el("option", { value: v, text: l })));
     ms.value = wl.mode || "auto"; ms.addEventListener("change", () => layEdit(L2 => { const q = layHall(L2, h.id); q.walls = Object.assign({}, q.walls, { mode: ms.value }); }));
     box.appendChild(field("Wall colors", ms, wl.mode === "auto" || !wl.mode ? (ends[0] || ends[1] ? "It blends from one end's room theme to the other's (Theme color, on each room)." : "Neither end is a room with a theme color, so it keeps the art's color.") : ""));
@@ -2056,15 +2052,15 @@ function renderInspector() {
     box.appendChild(el("label", { class: "check" }, [tr, document.createTextNode("Keep the wall's trim (" + (sl.h > 16 ? "the molding along the top and the baseboard" : "the molding along the top") + " show over the mural)")]));
   }
   if (it.type === "arrow") {
-    const a = d.arrows[it.i], genres = draft.settings.genres || GOQ.SAMPLE_GENRES, ed = fn => { snapshot(); fn(editable(R.id).arrows[it.i]); roomChanged(true); renderInspector(); };
-    const gs = el("select", {}, genres.map(g => el("option", { value: g.id, text: wingOf(g.id) ? wingOf(g.id) + " (" + g.name + ")" : g.name })).concat([el("option", { value: "", text: "None (use the words and color below)" })]));
-    gs.value = a.genre || ""; gs.addEventListener("change", () => ed(q => { q.genre = gs.value; }));
-    const ds = el("select", {}, [["left", "Pointing left"], ["right", "Pointing right"]].map(([v, l]) => el("option", { value: v, text: l }))); ds.value = a.dir === "left" ? "left" : "right";
+    const a = d.arrows[it.i], rooms = wingRooms(true), ed = fn => { snapshot(); fn(editable(R.id).arrows[it.i]); roomChanged(true); renderInspector(); };
+    const gs = el("select", {}, rooms.map(z => el("option", { value: z.id, text: z.name })).concat([el("option", { value: "", text: "None (use the words and color below)" })]));
+    gs.value = a.room || ""; gs.addEventListener("change", () => ed(q => { q.room = gs.value; }));
+    const ds = el("select", {}, [["left", "Pointing left"], ["right", "Pointing right"], ["none", "No arrow: a wing's own sign, inside it"]].map(([v, l]) => el("option", { value: v, text: l }))); ds.value = a.dir === "left" || a.dir === "none" ? a.dir : "right";
     ds.addEventListener("change", () => ed(q => { q.dir = ds.value; }));
     const wd = el("input", { type: "number", min: 2, max: 8, value: a.w || 4 }); wd.addEventListener("change", () => ed(q => { q.w = Math.max(2, Math.min(8, +wd.value || 4)); }));
-    box.appendChild(el("div", { class: "rrow" }, [field("Room it points to", gs, "Its color comes from the wing's category (Visitors, Categories); its words are the room's name unless you set them below. What it says when you look at it is in Words, Signs."), field("Direction", ds), field("Length (tiles)", wd)]));
+    box.appendChild(el("div", { class: "rrow" }, [field("Room it points to", gs, "Its color is the room's theme color (Rooms, Layout); its words are the room's name unless you set them below. What it says when you look at it is in Words, Signs."), field("Direction", ds), field("Length (tiles)", wd)]));
     const lb = el("input", { type: "text", value: a.label || "", placeholder: "(the room's name)", maxlength: 16 }); lb.addEventListener("change", () => ed(q => { if (lb.value.trim()) q.label = lb.value.trim(); else delete q.label; }));
-    const cl = el("input", { type: "color", value: a.color || (genres.find(g => g.id === a.genre) || {}).color || "#c8a070" }); cl.addEventListener("change", () => ed(q => { q.color = cl.value; }));
+    const cl = el("input", { type: "color", value: a.color || GOQ.themeOf(rooms.find(z => z.id === a.room)) || "#c8a070" }); cl.addEventListener("change", () => ed(q => { q.color = cl.value; }));
     box.appendChild(el("div", { class: "rrow" }, [field("Words (optional)", lb), field("Own color (optional)", cl)]));
     if (a.color) box.appendChild(el("div", { class: "row" }, [el("button", { type: "button", class: "btn small quiet", text: "Use the wing's color", onclick: () => ed(q => { delete q.color; }) })]));
   }
@@ -2419,29 +2415,8 @@ function relBox(p) {
   show();
   return el("label", { class: "wide" }, [document.createTextNode("Relationship"), el("small", { text: "How your experience lined up with what the developer intended. Curious visitors ask for a relationship (never by name), so players have to read both sides. Edit the list in the Visitors tab." }), s, about]);
 }
-/* Categories (internally "genres"): each wing has one, for its color; each episode has one too. */
-function renderGenres(wrap) {
-  const st = draft.settings, list = st.genres = st.genres || clone(GOQ.SAMPLE_GENRES);
-  const lay = GOQ.layoutOf(roomDef("museum")), roomsOf = id => lay ? lay.zones.filter(z => z.rect && z.rect.genre === id).map(z => z.name) : [];
-  wrap.appendChild(el("h3", { text: "Categories", style: "margin:18px 0 4px" }));
-  wrap.appendChild(el("p", { class: "note", text: "What kind of episode it is (pick one for each episode in Pieces). A wing gets a category too, for its color (Rooms, Museum, Layout). Episodes go in the wings by air date, not by category." }));
-  list.forEach((g, i) => {
-    const name = el("input", { type: "text", value: g.name, maxlength: 40 }); name.addEventListener("input", () => { g.name = name.value; changed(); });
-    const sh = el("input", { type: "text", value: g.short || "", maxlength: 16, placeholder: "e.g. Dark" }); sh.addEventListener("input", () => { g.short = sh.value; changed(); });
-    const col = el("input", { type: "color", value: g.color || "#a08868" }); col.addEventListener("input", () => { g.color = col.value; changed(); });
-    const where = roomsOf(g.id);
-    wrap.appendChild(el("article", { class: "prow", style: "display:block" }, [el("div", { class: "fields" }, [
-      el("label", {}, [document.createTextNode("Name"), name]), el("label", {}, [document.createTextNode("Short name"), el("small", { text: "Where the name won't fit." }), sh]), el("label", {}, [document.createTextNode("Color"), col]),
-      el("p", { class: "note wide", text: where.length ? "Wing: " + where.join(", ") : "No wing uses this category's color." }),
-      el("div", { class: "acts" }, [el("button", { type: "button", class: "btn small quiet", text: "Remove", onclick: () => {
-        if (!confirm("Remove the \u201c" + g.name + "\u201d category? Pieces set to it will have none until you pick another.")) return;
-        list.splice(i, 1); draft.pieces.forEach(p => { if (p.genre === g.id) p.genre = ""; }); changed({ now: true }); renderVisitors(); } })]),
-    ])]));
-  });
-  wrap.appendChild(el("div", { class: "row" }, [el("button", { type: "button", class: "btn primary", text: "Add a category", onclick: () => { list.push({ id: "genre-" + Math.random().toString(36).slice(2, 7), name: "New category", color: "#a08868" }); changed({ now: true }); renderVisitors(); } })]));
-}
-/* The wing with a category's color, by its current name (Volume I...). */
-function wingOf(gid) { const lay = GOQ.layoutOf(roomDef("museum")), z = lay && lay.zones.find(q => q.rect && q.rect.genre === gid); return z ? z.name : ""; }
+/* The museum's wings (with all = every room), as their current names (Volume I...): what an arrow can point to. */
+function wingRooms(all) { const lay = GOQ.layoutOf(roomDef("museum")); return lay ? lay.zones.filter(z => z.kind === "room" && (all || z.rect.wing)) : []; }
 /* The developer's answers to the three questions (answer cards, Joe 10/13): playing as the curator, the pause menu's Developer
    answers shows each question on a card, then its answer, split into as many cards as it takes, for the recording. */
 function answersBox(p) {
@@ -2456,19 +2431,6 @@ function answersBox(p) {
   return box;
 }
 let pieceRedraw = null; // set by pieceRow: how a piece's own fields redraw the page they're on (the Pieces tab, or Episode day)
-function genreBox(p) {
-  const genres = draft.settings.genres || GOQ.SAMPLE_GENRES;
-  const s = el("select", {}, [el("option", { value: "", text: "None" })].concat(genres.map(g => el("option", { value: g.id, text: g.name }))));
-  s.value = p.genre || ""; s.addEventListener("change", () => { p.genre = s.value; changed({ now: true }); (pieceRedraw || renderPieces)(); });
-  return el("label", { class: "wide" }, [document.createTextNode("Category"), el("small", { text: "What kind of episode it is: it colors its trading card and counts toward a player's best category. Which wing it's in goes by its air date." }), s]);
-}
-/* A second category it also belongs to (a blend). For the record; it's shown in the room it's exhibited in. */
-function blendBox(p) {
-  const genres = draft.settings.genres || GOQ.SAMPLE_GENRES;
-  const s = el("select", {}, [el("option", { value: "", text: "No blend" })].concat(genres.map(g => el("option", { value: g.id, text: g.name }))));
-  s.value = p.blend || ""; s.addEventListener("change", () => { p.blend = s.value; changed({ now: true }); });
-  return el("label", { class: "wide" }, [document.createTextNode("Blends with"), el("small", { text: "A second category it also belongs to (for the record)." }), s]);
-}
 function renderVisitors() {
   const main = $("#main"); main.innerHTML = "";
   const st = draft.settings, list = st.relations = st.relations || JSON.parse(JSON.stringify(GOQ.SAMPLE_RELATIONS));
@@ -2568,7 +2530,6 @@ function renderVisitors() {
   wrap.appendChild(el("div", { class: "row" }, [
     el("button", { type: "button", class: "btn primary", text: "Add a relationship", onclick: () => { list.push({ id: "rel-" + Math.random().toString(36).slice(2, 8), name: "New relationship", about: "", ask: [], miss: [] }); changed({ now: true }); renderVisitors(); } }),
   ]));
-  renderGenres(wrap);
   renderCuriousWords(wrap);
   wrap.appendChild(el("p", { class: "note", style: "margin-top:18px", text: "What Patreon members on shift say is in the Words tab, under Chat: Patreon members on shift." }));
 }
@@ -2837,6 +2798,35 @@ function renderShop() {
       el("label", { class: "wide" }, [document.createTextNode("The barista's line"), line])]));
   });
   wrap.appendChild(drinks);
+  // Every Sunday, a random pick (Joe 12/11): the featured gift and the drink of the week from all of them, instead of the latest unveil's
+  { sh.extraDrinks = sh.extraDrinks || [];
+    const rot = el("input", { type: "checkbox", checked: !!sh.rotate }), now = el("p", { class: "note", style: "margin:8px 0 0" }), list = el("div");
+    const drawNow = () => { const keep = game.pack.settings.shop; let d = null, g = null;
+      try { game.pack.settings.shop = GOQ.normalizePack({ settings: { shop: sh } }).settings.shop; d = game.weekDrink(); g = game.weekGift(); } finally { game.pack.settings.shop = keep; }
+      now.textContent = "This week: " + (d ? d.name : "no drink of the week") + " and " + (g ? g.name : "no gift") + " on the featured stand" + (sh.featured ? " (but your pick below is featured instead)" : "") + "."; };
+    rot.addEventListener("change", () => { sh.rotate = rot.checked; changed({ now: true }); drawNow(); });
+    const drawList = () => { list.innerHTML = "";
+      sh.extraDrinks.forEach((d, i) => {
+        const nm = el("input", { type: "text", value: d.name || "", maxlength: 40, placeholder: "Drink name", "aria-label": "Drink name" }); nm.addEventListener("input", () => { d.name = nm.value; changed(); drawNow(); });
+        const col = el("input", { type: "color", value: d.color || "#c89040", "aria-label": "Cup color" }); col.addEventListener("input", () => { d.color = col.value; changed(); });
+        const pr = el("input", { type: "number", min: 0, max: 99, value: d.price || 0, "aria-label": "Price" }); pr.addEventListener("input", () => { d.price = Math.max(0, Math.min(99, Math.round(+pr.value || 0))); changed(); });
+        const ic = el("input", { type: "checkbox", checked: !!d.iced }); ic.addEventListener("change", () => { d.iced = ic.checked; changed(); });
+        const cf = el("input", { type: "checkbox", checked: d.caf !== false }); cf.addEventListener("change", () => { d.caf = cf.checked; changed(); });
+        const line = el("textarea", { rows: 2, placeholder: "What the barista says when serving it (one page per line)", "aria-label": "Barista's line" }); line.value = (d.line || []).join("\n");
+        line.addEventListener("input", () => { d.line = line.value.split("\n").map(x => x.trim()).filter(Boolean); changed(); });
+        list.appendChild(el("div", { class: "fields", style: "border-top:2px solid var(--line);padding-top:10px;margin-top:10px" }, [
+          el("label", {}, [document.createTextNode("Drink name"), nm]), el("label", {}, [document.createTextNode("Cup color"), col]), el("label", {}, [document.createTextNode("Price (tokens)"), pr]),
+          el("label", { class: "check", style: "align-self:end" }, [ic, document.createTextNode("Iced")]), el("label", { class: "check", style: "align-self:end", title: "Counts toward the coffee rush" }, [cf, document.createTextNode("Has caffeine")]),
+          el("label", { class: "wide" }, [document.createTextNode("The barista's line"), line]),
+          el("div", { class: "acts" }, [el("button", { type: "button", class: "btn small quiet", text: "Remove", onclick: () => { sh.extraDrinks.splice(i, 1); changed({ now: true }); drawList(); drawNow(); } })])]));
+      });
+    };
+    drawList(); drawNow();
+    wrap.appendChild(el("section", { class: "prow", style: "display:block;margin:10px 0 16px" }, [el("h3", { text: "A new pick every Sunday", style: "margin:0 0 4px" }),
+      el("p", { class: "note", style: "margin:0 0 8px", text: "Ticked: every Sunday the café's drink of the week and the gift on the featured stand are picked at random from everything so far: every unveil's drink and gift, plus the drinks below. Everyone gets the same pick that week, and never the same as last week. Unticked: the latest unveil's, as before. A featured item you pick below still wins." }),
+      el("label", { class: "check" }, [rot, document.createTextNode("Pick a random drink of the week and featured gift every Sunday")]), now,
+      el("h4", { text: "More drinks for the pick", style: "margin:14px 0 0" }), el("p", { class: "note", style: "margin:4px 0 0", text: "Drinks of the week that don't come from a piece. They're only used while the box above is ticked." }), list,
+      el("div", { class: "row", style: "margin-top:10px" }, [el("button", { type: "button", class: "btn small", text: "Add a drink", onclick: () => { sh.extraDrinks.push({ name: "New drink", color: "#c89040", price: 3, iced: false, caf: true, line: [] }); changed({ now: true }); drawList(); drawNow(); } })])])); }
   // Popcorn: the stand in the theater hallway
   { const pc = el("input", { type: "number", min: 0, max: 99, value: sh.popcorn === undefined ? 3 : sh.popcorn, style: "max-width:120px" });
     pc.addEventListener("input", () => { sh.popcorn = Math.max(0, Math.min(99, Math.round(+pc.value || 0))); changed(); });
@@ -2849,7 +2839,7 @@ function renderShop() {
     wrap.appendChild(el("section", { class: "prow", style: "display:block;margin:10px 0 16px" }, [el("h3", { text: "Today's special", style: "margin:0 0 4px" }),
       el("p", { class: "note", style: "margin:0 0 8px", text: "Chalked on the sandwich board by the café (its cup is drawn on it, and looking at it says the name and price), and starred on the menu. Move the board in Rooms; its words are in Words, Café." }), sp])); }
   // Featured item and today's stock
-  { const fsel = el("select", { "aria-label": "Featured item" }, [el("option", { value: "", text: "Automatic: the unveil gift while it's new, or else one of today's stock" }), ...sh.items.map(it => el("option", { value: it.id, text: it.name + (it.gift ? " (unveil gift)" : "") + ", always" }))]);
+  { const fsel = el("select", { "aria-label": "Featured item" }, [el("option", { value: "", text: "Automatic: this week's gift (the newest unveil's, or the Sunday pick), or else one of today's stock" }), ...sh.items.map(it => el("option", { value: it.id, text: it.name + (it.gift ? " (unveil gift)" : "") + ", always" }))]);
     fsel.value = sh.featured || ""; fsel.addEventListener("change", () => { sh.featured = fsel.value; changed({ now: true }); drawStock(); });
     const n = el("input", { type: "number", min: 1, max: 40, value: sh.stock || 4, style: "max-width:90px" }); n.addEventListener("input", () => { sh.stock = Math.max(1, Math.min(40, Math.round(+n.value || 4))); changed(); drawStock(); });
     const stock = el("div", { class: "note" });
@@ -3131,7 +3121,7 @@ function renderPieces() {
   // the wall spots in order. Episodes that don't fit go on their room's touch screen.
   const nC = draft.pieces.filter(p => p.kind !== "episode").length, oldC = Math.max(0, nC - spots), walls = [];
   Object.keys(GOQ.ROOMS).forEach(id => (GOQ.ROOMS[id].spots || []).forEach((_, i) => walls.push("WALL " + (walls.length + 1))));
-  const asg = GOQ.assignCases(draft.pieces, draft.settings.genres || GOQ.SAMPLE_GENRES), caseNo = {}, label = {};
+  const asg = GOQ.assignCases(draft.pieces), caseNo = {}, label = {};
   asg.slots.forEach(sl => { caseNo[sl.where] = (caseNo[sl.where] || 0) + 1; if (sl.p) label[sl.p.id] = sl.where.toUpperCase() + ", CASE " + caseNo[sl.where]; });
   // Wing by wing along the timeline: how full, and the air dates it covers; then the archive and any episode without a date.
   const mo = d => { const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, { month: "short", year: "numeric" }); };
@@ -3147,7 +3137,6 @@ function renderPieces() {
   find.addEventListener("input", () => { pieceFilter = find.value; const q = pieceFilter.trim().toLowerCase(); wrap.querySelectorAll(".prow").forEach(r => { r.hidden = !!q && !(r.dataset.find || "").includes(q); }); });
   let ci = 0;
   draft.pieces.forEach((p, i) => {
-    const g = p.kind === "episode" ? (draft.settings.genres || GOQ.SAMPLE_GENRES).find(x => x.id === GOQ.genreOf(p, draft.settings.genres || GOQ.SAMPLE_GENRES)) : null;
     const place = p.kind === "episode" ? label[p.id] || "ON THE TOUCH SCREEN IN " + (wings[0] ? wings[0].where : "THE FIRST WING").toUpperCase() : (ci++ < oldC ? "NOT SHOWN (NO WALL SPOT FREE)" : walls[ci - 1 - oldC]);
     wrap.appendChild(foldPiece(pieceRow(p, i, place), p, place));
   });
@@ -3264,8 +3253,6 @@ function pieceRow(p, i, place, opts) {
     f("How a visitor would describe it", text("hint", "the one where the clock never ran out but I still rushed"), true, "Visitors say this when they come back to tell you how it went: \"I tried Lantern Keeper, the one where...\" Keep it to one line, in their words."),
     p.kind === "episode" ? answersBox(p) : null,
     p.kind === "episode" ? relBox(p) : null,
-    p.kind === "episode" ? genreBox(p) : null,
-    p.kind === "episode" ? blendBox(p) : null,
     f("YouTube episode", link("episodeUrl", "https://youtube.com/watch?v=..."), false, "Shown as \"Watch the episode\""),
     f("The game", link("gameUrl", "https://store.steampowered.com/... or itch.io"), false, "Shown as \"Play the game\""),
     f("Gameplay clip", (i => { ["autocapitalize", "autocorrect"].forEach(k => i.setAttribute(k, "off")); i.spellcheck = false; return i; })(text("clipUrl", "acrobatic-car_1.webm or https://youtu.be/...")), false, "Plays muted and looping beside the placard's text. Best: a short .webm or .mp4 in the clips folder (type just its name; about 320×180, no sound). A YouTube link works too, but YouTube's overlay shows each time it loops."),
